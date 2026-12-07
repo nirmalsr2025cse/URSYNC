@@ -11,10 +11,11 @@ ENV/
 env.bak/
 venv.bak/
 
-# Model serialization artifacts (.pkl, .joblib, etc.)
+# Model serialization artifacts & large datasets
 *.pkl
 *.joblib
 saved_models/
+datasets/tender_conflict_dataset.csv
 
 # Distribution / packaging
 .Python

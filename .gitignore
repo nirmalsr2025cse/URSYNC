@@ -27,13 +27,14 @@ coverage/
 tmp/
 uploads/
 
-# Python / ML artifacts
+# Python / ML artifacts & large datasets
 __pycache__/
 *.py[cod]
 *$py.class
 *.pkl
 *.joblib
 saved_models/
+ursync/mlmodels/datasets/tender_conflict_dataset.csv
 .ipynb_checkpoints/
 
 # Editor & OS files
