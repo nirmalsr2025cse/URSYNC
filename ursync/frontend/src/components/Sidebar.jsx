@@ -34,6 +34,7 @@ function Icon({ name, className }) {
     mytenders:    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-3.5L5 21V5z" />,
     search:       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />,
     savedtenders: <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M9 13h6m-3-3v6m5 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414A1 1 0 0119 9.414V19a2 2 0 01-2 2z" />,
+    adduser:      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z" />,
   }
 
   return <svg {...props}>{paths[name] || paths.doc}</svg>
@@ -106,8 +107,10 @@ export default function Sidebar({ open, onClose }) {
         {/* Nav */}
         <nav className="overflow-y-auto py-1 px-2" style={{ flex: '1 1 0', minHeight: 0 }}>
           {navItems.map(({ label, path, icon }) => {
-            // Active if: current path matches, OR the root of the navigation chain matches
+            // Active if: the root of the navigation chain matches (prioritized),
+            // OR the current path matches (when no explicit chain is set)
             const isChainActive = activeSidebarPath === path
+            const shouldUseChainOnly = activeSidebarPath !== null
 
             return (
               <NavLink
@@ -115,7 +118,10 @@ export default function Sidebar({ open, onClose }) {
                 to={path}
                 onClick={onClose}
                 className={({ isActive }) =>
-                  ['sidebar-link', isActive || isChainActive ? 'active' : ''].join(' ')
+                  [
+                    'sidebar-link',
+                    shouldUseChainOnly ? (isChainActive ? 'active' : '') : (isActive ? 'active' : ''),
+                  ].join(' ')
                 }
               >
                 <Icon name={icon} className="w-4 h-4 flex-shrink-0" />
@@ -128,7 +134,7 @@ export default function Sidebar({ open, onClose }) {
         {/* Footer */}
         <div className="flex-shrink-0 border-t border-tn-border bg-white">
           <p className="text-xs text-tn-muted text-center py-3">
-            © {new Date().getFullYear()} Govt. of Tamil Nadu
+            © {new Date().getFullYear()} URSYNC
           </p>
         </div>
       </aside>

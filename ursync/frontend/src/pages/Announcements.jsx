@@ -13,13 +13,13 @@ const ANNOUNCEMENTS = [
   {
     id: 2,
     subject: 'Mandatory Digital Signature Certificate (DSC) for all Tender Submissions',
-    content: 'All vendors and contractors are hereby informed that submission of tenders without a valid Class 3 Digital Signature Certificate (DSC) will not be accepted on the Tamil Nadu e-Procurement portal with effect from 01.08.2026.',
+    content: 'All vendors and contractors are hereby informed that submission of tenders without a valid Class 3 Digital Signature Certificate (DSC) will not be accepted on the URSYNC portal with effect from 01.08.2026.',
     date: '2026-05-15',
   },
   {
     id: 3,
     subject: 'New Tender Module Update — Version 3.2 Released',
-    content: 'The Tamil Nadu e-Tender portal has been upgraded to Version 3.2. This update includes improved document upload speed, better mobile compatibility, and enhanced security features. All users are requested to clear their browser cache before logging in.',
+    content: 'The URSYNC e-Tender Management System portal has been upgraded to Version 3.2. This update includes improved document upload speed, better mobile compatibility, and enhanced security features. All users are requested to clear their browser cache before logging in.',
     date: '2026-06-01',
   },
 ]
@@ -92,25 +92,21 @@ export default function Announcements() {
       <AnnouncementModal item={selected} onClose={() => setSelected(null)} />
 
       {/* ── Page Header ──────────────────────────────────────────────── */}
-      <div className="flex items-start justify-between gap-4 mb-6">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-6">
         <div>
-          <h1 className="text-2xl font-extrabold text-[#0A2240]">Announcements</h1>
-          <p className="text-sm text-tn-muted mt-1">
+          <h1 className="text-xl font-display font-bold text-tn-navy">Announcements</h1>
+          <p className="text-sm text-tn-muted mt-0.5">
             The eTender related announcements are published below.
           </p>
         </div>
 
-        {/* Back button */}
-        <button
-          onClick={() => navigate(-1)}
-          className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold
-                     bg-[#1A4A8C] text-white hover:bg-[#0A2240] transition-colors flex-shrink-0"
-        >
-          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
+        <nav className="text-xs text-tn-muted flex items-center gap-1.5 flex-wrap" aria-label="Breadcrumb">
+          <span>Home</span>
+          <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
           </svg>
-          Back
-        </button>
+          <span className="text-tn-blue font-medium">Announcements</span>
+        </nav>
       </div>
 
       {/* ── Announcements Count ───────────────────────────────────────── */}

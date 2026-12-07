@@ -273,7 +273,7 @@ export default function TenderByDepartment() {
             </h3>
             <p className="text-sm text-tn-muted max-w-xs leading-relaxed">
               Select a department from the dropdown above
-              to browse tenders across Tamil Nadu.
+              to browse tenders across URSYNC.
             </p>
           </div>
         )}

@@ -113,6 +113,26 @@ export default function Home() {
   return (
     <div className="p-4 lg:p-6 space-y-5">
 
+      {/* ── Sample / Test Website Warning Banner (Continuous Right to Left Marquee) ── */}
+      <div className="group relative bg-amber-50/90 border border-amber-300 rounded-xl overflow-hidden shadow-xs flex items-center p-1.5 gap-2.5">
+        <div className="flex-shrink-0 bg-red-600 text-white font-extrabold text-[11px] px-3 py-1.5 rounded-lg flex items-center gap-1.5 shadow-xs z-10 uppercase tracking-wider select-none">
+          <span className="w-2 h-2 rounded-full bg-white animate-pulse" />
+          <span>Notice</span>
+        </div>
+
+        <div className="overflow-hidden relative flex-1 py-1">
+          <div className="animate-marquee-right-to-left flex items-center gap-8 text-xs font-semibold text-amber-950 whitespace-nowrap cursor-pointer">
+            <span>
+              ⚠️ <strong className="text-red-700">IMPORTANT NOTICE:</strong> This is a demonstration prototype portal (URSYNC) and <strong>NOT</strong> an official government website. All tenders, procurement records, bidder profiles, schedules, and dates displayed here are strictly simulated test data for demonstration purposes only.
+            </span>
+            <span className="text-amber-400 font-bold">•</span>
+            <span>
+              ⚠️ <strong className="text-red-700">IMPORTANT NOTICE:</strong> This is a demonstration prototype portal (URSYNC) and <strong>NOT</strong> an official government website. All tenders, procurement records, bidder profiles, schedules, and dates displayed here are strictly simulated test data for demonstration purposes only.
+            </span>
+          </div>
+        </div>
+      </div>
+
       {/* ── Hero Banner ─────────────────────────────────────────────────── */}
       <div className="relative bg-[#0A2240] rounded-2xl overflow-hidden px-6 py-7 lg:px-10 lg:py-10">
         {/* Decorative circles */}
@@ -127,19 +147,21 @@ export default function Home() {
             <span className="w-1.5 h-1.5 bg-[#F62440] rounded-full" />
             {isDeptRole && deptName
               ? `${ROLE_LABELS[role]} — ${deptName}`
-              : 'Official Government Portal'
+              : 'URSYNC Portal — Demonstration & Test Environment'
             }
           </div>
 
           <h2 className="text-white text-2xl lg:text-3xl font-extrabold leading-tight mb-2">
-            Tamil Nadu e-Tender
+            URSYNC
             <br />
-            <span className="text-[#FFE5BF]">Management System</span>
+            <span className="text-[#FFE5BF] text-lg sm:text-xl lg:text-2xl font-bold">
+              e-Tender Management System
+            </span>
           </h2>
           <p className="text-white/60 text-sm mb-6 max-w-md">
             {isDeptRole
               ? `Showing tenders assigned to your department only.`
-              : 'Transparent, efficient, and accountable procurement for the people of Tamil Nadu.'
+              : 'Transparent, efficient, and accountable procurement for the people of URSYNC.'
             }
           </p>
 
@@ -162,25 +184,6 @@ export default function Home() {
           </div>
         </div>
       </div>
-
-      {/* ── Department notice (only for restricted roles) ────────────────── */}
-      {isDeptRole && deptName && (
-        <div className="flex items-center gap-3 bg-[#FFF2DB] border border-[#FFE5BF]
-                        rounded-xl px-4 py-3">
-          <svg className="w-4 h-4 text-amber-600 flex-shrink-0" fill="none"
-               stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
-                  d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-          </svg>
-          <p className="text-xs text-amber-800 font-medium">
-            Showing tenders for <span className="font-bold">{deptName}</span> only.
-            {' '}
-            <span className="text-amber-600">
-              Backend will automatically filter by your department when connected.
-            </span>
-          </p>
-        </div>
-      )}
 
       {/* ── Search + Filter ─────────────────────────────────────────────── */}
       <div className="flex flex-col sm:flex-row gap-3">

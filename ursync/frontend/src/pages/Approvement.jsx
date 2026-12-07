@@ -1,18 +1,38 @@
 // src/pages/Approvement.jsx
+// TENDERS are wired to the real backend:
+//   GET   /api/approvement/tenders
+//   PATCH /api/approvement/tenders/:id/approve
+//   PATCH /api/approvement/tenders/:id/reject
+// department_head sees only tenders 'Sent to Head' addressed to them;
+// administrator sees only tenders 'Sent to Administrator' addressed to
+// them — both enforced server-side (see approvementController.js).
+//
+// BIDDERS are now ALSO wired to the real backend:
+//   GET   /api/approvement/bidders
+// This lists tenders ready for bidder finalization — isDocumentVerified
+// true, isFinalizedBidders false, applicationDeadline still in the
+// future — enforced server-side (see getBidderFinalizationTenders in
+// approvementController.js). Once a tender's isFinalizedBidders flips to
+// true, it stops coming back from this endpoint and disappears from this
+// page on the next fetch/refresh.
+//
+// NOTE: "Bidders" cards on this page are tender-shaped (not individual
+// bidder-company records) — Approve/Reject actions were intentionally
+// dropped for this tab since finalizing bidders isn't a binary
+// approve/reject action. Use "View" / "Finalize Bidders" to open the
+// tender's bidder finalization flow at /finalbidder/:id.
+
 import React, { useState, useMemo, useEffect } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import Pagination, { useResponsiveItemsPerPage } from '../components/Pagination'
 import { useRole, ROLES } from "../components/RoleContext";
+import { useApi } from '../api/client'
 import {
-  APPROVAL_TENDERS,
-  APPROVAL_BIDDERS,
   TENDER_APPROVAL_STATUS_CONFIG,
-  BIDDER_APPROVAL_STATUS_CONFIG,
   PRIORITY_CONFIG,
   APPROVAL_TENDER_CATEGORIES,
-  APPROVAL_BIDDER_STATUSES,
   APPROVAL_TENDER_STATUSES,
-} from '../data/approvementMockData';
+} from '../constants/approvementConstants';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 function formatDate(d) {
@@ -62,11 +82,12 @@ function MetaRow({ icon, label }) {
 }
 
 // ── Tender Card ───────────────────────────────────────────────────────────────
+// Card itself no longer navigates on click — only the explicit View button does.
+// Delete icon is restricted to department_employee.
 function TenderApprovementCard({ tender, role, onView, onEdit, onConfirmApprove, onConfirmReject, onDelete }) {
   return (
     <div
-      onClick={() => onView(tender)}
-      className="bg-white border border-[#FFE5BF] rounded-2xl overflow-hidden hover:shadow-lg hover:-translate-y-0.5 transition-all duration-200 flex flex-col cursor-pointer h-full"
+      className="bg-white border border-[#FFE5BF] rounded-2xl overflow-hidden hover:shadow-lg hover:-translate-y-0.5 transition-all duration-200 flex flex-col h-full"
     >
       <div className="h-48 overflow-hidden bg-[#FFF2DB]">
         <img src={tender.image} alt={tender.projectName} className="w-full h-full object-cover hover:scale-105 transition-transform duration-300" />
@@ -103,9 +124,18 @@ function TenderApprovementCard({ tender, role, onView, onEdit, onConfirmApprove,
               e.stopPropagation()
               onConfirmReject(tender)
             }}
+            className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg bg-tn-sky text-white border border-tn-sky hover:bg-tn-sky transition-colors">
+            <RejectIcon /> Reject
+          </button>
+
+          <button
+            onClick={(e) => {
+              e.stopPropagation()
+              onView(tender)
+            }}
             className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg bg-[#FFF2DB] text-[#0A2240] border border-[#FFE5BF] hover:bg-[#FFE5BF] transition-colors"
           >
-            <RejectIcon /> Reject
+            <EyeIcon /> View
           </button>
 
           {role === ROLES.ADMINISTRATOR ? (
@@ -130,16 +160,18 @@ function TenderApprovementCard({ tender, role, onView, onEdit, onConfirmApprove,
             </button>
           )}
 
-          <button
-            onClick={(e) => {
-              e.stopPropagation()
-              onDelete(tender)
-            }}
-            className="flex items-center justify-center w-8 h-8 rounded-lg bg-red-50 text-red-500 border border-red-200 hover:bg-red-100 transition-colors flex-shrink-0"
-            title="Delete"
-          >
-            <TrashIcon />
-          </button>
+          {role === ROLES.DEPARTMENT_HEAD && (
+            <button
+              onClick={(e) => {
+                e.stopPropagation()
+                onDelete(tender)
+              }}
+              className="flex items-center justify-center w-8 h-8 rounded-lg bg-red-50 text-red-500 border border-red-200 hover:bg-red-100 transition-colors flex-shrink-0"
+              title="Delete"
+            >
+              <TrashIcon />
+            </button>
+          )}
         </div>
       </div>
     </div>
@@ -147,67 +179,47 @@ function TenderApprovementCard({ tender, role, onView, onEdit, onConfirmApprove,
 }
 
 // ── Bidder Card ───────────────────────────────────────────────────────────────
-function BidderApprovementCard({ bidder, role , onView, onEdit, onConfirmApprove, onConfirmReject, onDelete  }) {
+// Renders tenders that are ready for bidder finalization (real backend
+// data — see GET /api/approvement/bidders). No delete icon, no
+// Approve/Reject here: finalizing bidders isn't a binary approve/reject
+// action, it opens the finalization flow via "Finalize Bidders".
+function BidderApprovementCard({ bidder, onView, onEdit }) {
   return (
     <div className="bg-white border border-[#FFE5BF] rounded-2xl overflow-hidden hover:shadow-lg hover:-translate-y-0.5 transition-all duration-200 flex flex-col h-full">
       <div className="h-48 overflow-hidden bg-[#FFF2DB]">
-        <img src={bidder.image} alt={bidder.companyName} className="w-full h-full object-cover hover:scale-105 transition-transform duration-300" />
+        <img src={bidder.image} alt={bidder.projectName} className="w-full h-full object-cover hover:scale-105 transition-transform duration-300" />
       </div>
-      <div className={['h-1 w-full', BIDDER_APPROVAL_STATUS_CONFIG[bidder.status]?.dot || 'bg-gray-400'].join(' ')} />
+      <div className="h-1 w-full bg-[#1A4A8C]" />
       <div className="p-4 flex flex-col flex-1 gap-3">
         <div className="flex items-start justify-between gap-2">
-          <StatusBadge status={bidder.status} config={BIDDER_APPROVAL_STATUS_CONFIG} />
-          <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-blue-50 text-blue-600">
-            {bidder.category}
+          <span className="text-[10px] font-semibold px-2.5 py-1 rounded-full bg-blue-50 text-blue-600 border border-blue-100">
+            Ready for Bidder Finalization
           </span>
         </div>
         <p className="text-[10px] font-mono text-[#6B7A8D] uppercase tracking-wide">{bidder.id}</p>
-        <h3 className="text-sm font-bold text-[#0A2240] leading-snug line-clamp-2">{bidder.companyName}</h3>
+        <h3 className="text-sm font-bold text-[#0A2240] leading-snug line-clamp-2">{bidder.projectName}</h3>
         <p className="text-xs text-[#6B7A8D] line-clamp-2 leading-relaxed">{bidder.description}</p>
         <div className="space-y-1.5 text-xs text-[#6B7A8D] pt-2 border-t border-[#FFE5BF]">
-          <MetaRow icon="tag"      label={'Tender: ' + bidder.tenderName} />
-          <MetaRow icon="exp"      label={'Experience: ' + bidder.experience} />
+          <MetaRow icon="building" label={bidder.department} />
+          <MetaRow icon="tag" label={bidder.category} />
           <MetaRow icon="location" label={bidder.district} />
-          <MetaRow icon="calendar" label={'Submitted: ' + formatDate(bidder.submissionDate)} />
+          <MetaRow icon="calendar" label={'Deadline: ' + formatDate(bidder.applicationDeadline)} />
+          <MetaRow icon="exp" label={'Approved applicants: ' + (bidder.approvedApplicationCount ?? 0)} />
         </div>
         <div className="flex items-center justify-between pt-1 border-t border-[#FFE5BF]">
-          <p className="text-sm font-extrabold text-[#0A2240]">₹ {bidder.bidAmount}</p>
+          <p className="text-sm font-extrabold text-[#0A2240]">₹ {bidder.amount}</p>
           <p className="text-[10px] text-[#6B7A8D]">Updated {formatDate(bidder.lastUpdated)}</p>
         </div>
         {/* ── Action row: pinned to bottom via mt-auto so buttons line up ── */}
         <div className="flex items-center gap-2 pt-1 mt-auto">
-          <button onClick={() => onConfirmReject(bidder)}
-            className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg bg-tn-sky text-white border border-tn-sky hover:bg-tn-sky transition-colors">
-            <RejectIcon /> Reject
-          </button>
-
           <button onClick={() => onView(bidder)}
             className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg bg-[#FFF2DB] text-[#0A2240] border border-[#FFE5BF] hover:bg-[#FFE5BF] transition-colors">
-            <EyeIcon /> View
+            <ApproveIcon /> Approve
           </button>
 
-          {role === ROLES.ADMINISTRATOR ? (
-            <button
-              onClick={() => onConfirmApprove(bidder)}
-              className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg bg-tn-blue text-white transition-colors"
-            >
-              <ApproveIcon /> Approve
-            </button>
-          ) : (
-            <button
-              onClick={() => onEdit(bidder)}
-              className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg bg-[#1A4A8C] text-white hover:bg-[#0A2240] transition-colors"
-            >
-              <EditIcon /> Edit
-            </button>
-          )}
-
-          <button
-            onClick={() => onDelete(bidder)}
-            className="flex items-center justify-center w-8 h-8 rounded-lg bg-red-50 text-red-500 border border-red-200 hover:bg-red-100 transition-colors flex-shrink-0"
-            title="Delete"
-          >
-            <TrashIcon />
+          <button onClick={() => onEdit(bidder)}
+            className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg bg-[#1A4A8C] text-white hover:bg-[#0A2240] transition-colors">
+            <EditIcon /> Finalize Bidders
           </button>
         </div>
       </div>
@@ -246,6 +258,7 @@ export default function Approvement() {
   const location    = useLocation()
   const itemsPerPage = useResponsiveItemsPerPage()
   const rootPath    = location.state?.fromPath || location.pathname
+  const { apiFetch } = useApi()
 
   const [activeTab,      setActiveTab]      = useState('tenders')
   const [animating,      setAnimating]      = useState(false)
@@ -255,23 +268,77 @@ export default function Approvement() {
   const [categoryFilter, setCategoryFilter] = useState('All')
   const [currentPage,    setCurrentPage]    = useState(1)
 
-  const [approvalTenders, setApprovalTenders] = useState(APPROVAL_TENDERS);
-  const [approvalBidders, setApprovalBidders] = useState(APPROVAL_BIDDERS);
+  // Tenders: real backend data (CreateTender / approval workflow).
+  const [approvalTenders, setApprovalTenders] = useState([]);
+  const [tendersLoading,  setTendersLoading]  = useState(true);
+  const [tendersError,    setTendersError]    = useState(null);
+
+  // Bidders: real backend data (Tender model — ready for bidder finalization).
+  const [approvalBidders, setApprovalBidders] = useState([]);
+  const [biddersLoading,  setBiddersLoading]  = useState(true);
+  const [biddersError,    setBiddersError]    = useState(null);
+
   const [approveModal, setApproveModal] = useState(null);
   const [rejectModal, setRejectModal] = useState(null);
 
   const [deleteModal, setDeleteModal] = useState(null);
+  const [rejectReason, setRejectReason] = useState('');
   const [toast, setToast] = useState(null);
 
   const { role } = useRole();
 
+  // ── Fetch tenders for the Approvement queue ───────────────────────────────
+  // Backend scopes this per-role already (department_head -> Sent to Head
+  // addressed to them; administrator -> Sent to Administrator addressed to
+  // them), so the frontend just renders whatever comes back.
+  function fetchApprovementTenders() {
+    setTendersLoading(true)
+    setTendersError(null)
+    apiFetch('/approvement/tenders')
+      .then((res) => {
+        setApprovalTenders(res.data || [])
+      })
+      .catch((err) => {
+        setTendersError(err.message || 'Failed to load tenders for approvement.')
+      })
+      .finally(() => {
+        setTendersLoading(false)
+      })
+  }
+
+  // ── Fetch tenders ready for bidder finalization ───────────────────────────
+  // Backend scopes this already (isDocumentVerified: true,
+  // isFinalizedBidders: false, applicationDeadline in the future), so the
+  // frontend just renders whatever comes back. Once a tender's
+  // isFinalizedBidders flips to true server-side, it stops being returned
+  // here — refetch (e.g. after returning from the finalize flow) to drop
+  // it from the list.
+  function fetchBidderFinalizationTenders() {
+    setBiddersLoading(true)
+    setBiddersError(null)
+    apiFetch('/approvement/bidders')
+      .then((res) => {
+        setApprovalBidders(res.data || [])
+      })
+      .catch((err) => {
+        setBiddersError(err.message || 'Failed to load bidder finalization queue.')
+      })
+      .finally(() => {
+        setBiddersLoading(false)
+      })
+  }
+
+  useEffect(() => {
+    fetchApprovementTenders()
+    fetchBidderFinalizationTenders()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
   const categoryOptions = activeTab === 'tenders'
     ? ['All', ...APPROVAL_TENDER_CATEGORIES]
-    : ['All', ...new Set(approvalBidders.map(b => b.category))]
+    : ['All', ...new Set(approvalBidders.map(b => b.category).filter(Boolean))]
 
-  const statusOptions = activeTab === 'tenders'
-    ? APPROVAL_TENDER_STATUSES
-    : APPROVAL_BIDDER_STATUSES
+  const statusOptions = APPROVAL_TENDER_STATUSES
 
   function switchTab(id) {
     if (id === activeTab) return
@@ -292,29 +359,21 @@ export default function Approvement() {
   const filtered = useMemo(() => {
     let data = activeTab === "tenders" ? approvalTenders : approvalBidders;
 
-    if (activeTab === "tenders") {
-        data = data.filter(tender => tender.status === "Pending Approval");
-    } else {
-        data = data.filter(bidder => bidder.status === "Pending");
-    }
+    // Both tabs are already correctly scoped server-side:
+    //   tenders  -> "Sent to Head" / "Sent to Administrator" addressed to
+    //               this exact user.
+    //   bidders  -> isDocumentVerified true, isFinalizedBidders false,
+    //               applicationDeadline still in the future.
+    // No extra client-side status filter needed for either tab.
 
     return data.filter((item) => {
         const q = search.trim().toLowerCase();
 
         const matchesSearch = !q || (
-        activeTab === "tenders"
-            ? (
-                item.id.toLowerCase().includes(q) ||
-                item.projectName.toLowerCase().includes(q) ||
-                item.department.toLowerCase().includes(q) ||
-                item.district.toLowerCase().includes(q)
-            )
-            : (
-                item.id.toLowerCase().includes(q) ||
-                item.companyName.toLowerCase().includes(q) ||
-                item.tenderName.toLowerCase().includes(q) ||
-                item.district.toLowerCase().includes(q)
-            )
+            (item.id || '').toLowerCase().includes(q) ||
+            (item.projectName || '').toLowerCase().includes(q) ||
+            (item.department || '').toLowerCase().includes(q) ||
+            (item.district || '').toLowerCase().includes(q)
         );
 
         const matchesCategory =
@@ -338,19 +397,41 @@ export default function Approvement() {
 
   useEffect(() => { setCurrentPage(1) }, [search, statusFilter, categoryFilter, activeTab])
 
+  // Tenders go to /tender-view with the tender data + role + fromPath so
+  // TenderView's Edit button (and the Sidebar's fromPath chain) keep working.
+  //
+  // Bidders tab "View" -> FinalBidder page in read-only "view" mode
+  // (shows every application for the tender, no Approve button).
+  // Bidders tab card's `id` is the tender's human-readable code
+  // (t.tenderCode — see formatBidderFinalizationTender in
+  // approvementController.js), which is what the FinalBidder route +
+  // backend lookup (/api/finalbidders/by-tender/:tenderCode) expect.
   function handleView(item) {
-    navigate('/finalbidder', {
-      state: { fromPath: rootPath, readOnly: true },
-    })
+    if (activeTab === 'bidders') {
+      navigate('/finalbidder/' + encodeURIComponent(item.id), {
+        state: { tender: item, fromPath: rootPath, initialView: 'main' },
+      })
+      return
+    }
+    navigate('/tender-view/'+ encodeURIComponent(item.id), { state: { tender: item, role, fromPath: rootPath } })
   }
 
   function handleEdit(item) {
     if (activeTab === 'bidders') {
-        navigate('/finalbidder', { state: { fromPath: rootPath } })
-        return
+      navigate('/finalbidder/' + encodeURIComponent(item.id), {
+        state: { tender: item, fromPath: rootPath, initialView: 'final' },
+      })
+      return
     }
-    navigate('/create-tender', {
-      state: { tender:item, type: activeTab, fromPath: rootPath },
+    // CreateTender.jsx's edit form expects `id` to be the real Mongo _id
+    // (it becomes tenderRecordId, used directly in PUT/PATCH URLs). The
+    // Approvement queue's `id` field is the human-readable tender code
+    // instead (e.g. "TN/PWD/2026/001") — swap in `recordId` here so Save
+    // and Send-to-Administrator hit a valid ObjectId route. `tenderId`
+    // (the business code, shown read-only on the form) is untouched.
+    const tenderForEdit = { ...item, id: item.recordId }
+    navigate('/create-tender/'+ encodeURIComponent(item.id), {
+      state: { tender: tenderForEdit, type: activeTab, fromPath: rootPath },
     })
   }
 
@@ -359,45 +440,51 @@ export default function Approvement() {
     }
 
     function handleApprove() {
-    showToast(
-        `Tender "${approveModal.id}" approved successfully.`,
-        "success"
-    );
+    // Approve is only wired for the Tenders tab — Bidders has no
+    // approve/reject action (see BidderApprovementCard).
+    const target = approveModal
+    setApproveModal(null)
 
-    setApproveModal(null);
-
-    // If you want to update status also
-    setTenders(prev =>
-        prev.map(t =>
-        t.id === approveModal.id
-            ? { ...t, status: "Approved" }
-            : t
-        )
-    );
-
-    setApproveModal(null);
+    apiFetch(`/approvement/tenders/${target.recordId}/approve`, { method: 'PATCH' })
+      .then(() => {
+        showToast(`Tender "${target.id}" approved successfully.`, "success")
+        // Approved tenders leave the approvement queue entirely, so just
+        // remove it from the local list rather than re-fetching everything.
+        setApprovalTenders(prev => prev.filter(t => t.recordId !== target.recordId))
+      })
+      .catch((err) => {
+        showToast(err.message || 'Failed to approve tender.', 'error')
+      })
     }
 
     function confirmReject(tender) {
+        setRejectReason('')
         setRejectModal(tender);
     }
 
     function handleReject() {
-        showToast(
-            `Tender "${rejectModal.id}" rejected successfully.`,
-            "error"
-        );
+        // Reject is only wired for the Tenders tab — Bidders has no
+        // approve/reject action (see BidderApprovementCard).
+        const reason = rejectReason.trim()
+        if (!reason) {
+          showToast('Please enter a reason for rejection.', 'error')
+          return
+        }
 
-        setRejectModal(null);
+        const target = rejectModal
+        setRejectModal(null)
 
-        // Update status if needed
-        setApprovalTenders(prev =>
-            prev.map(t =>
-            t.id === rejectModal.id
-                ? { ...t, status: "Rejected" }
-                : t
-            )
-        );
+        apiFetch(`/approvement/tenders/${target.recordId}/reject`, {
+          method: 'PATCH',
+          body: JSON.stringify({ reason }),
+        })
+          .then(() => {
+            showToast(`Tender "${target.id}" rejected successfully.`, "error")
+            setApprovalTenders(prev => prev.filter(t => t.recordId !== target.recordId))
+          })
+          .catch((err) => {
+            showToast(err.message || 'Failed to reject tender.', 'error')
+          })
     }
 
   const hasFilters = search || statusFilter !== 'All' || categoryFilter !== 'All'
@@ -415,15 +502,15 @@ export default function Approvement() {
     }
 
     function handleDelete() {
-    if (activeTab === "tenders") {
-        setApprovalTenders(prev =>
-        prev.filter(t => t.id !== deleteModal.id)
-        );
-    } else {
-        setApprovalBidders(prev =>
-        prev.filter(b => b.id !== deleteModal.id)
-        );
-    }
+    // NOTE: no delete endpoint was requested for the Approvement queue —
+    // this still only updates local state. Wire this to a real
+    // DELETE/soft-delete endpoint if department heads should be able to
+    // delete from here. Delete is Tenders-tab only (see
+    // TenderApprovementCard — DEPARTMENT_HEAD only); Bidders has no
+    // delete icon at all.
+    setApprovalTenders(prev =>
+      prev.filter(t => t.recordId !== deleteModal.recordId)
+    );
 
     setDeleteModal(null);
     showToast("Deleted successfully.", "error");
@@ -445,7 +532,7 @@ export default function Approvement() {
         </div>
       )}
 
-      {/* ── Delete Modal ───────────────────────────────────────────────── */}
+      {/* ── Delete Modal (Tenders tab only) ───────────────────────────── */}
       {deleteModal && (
         <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl p-6 max-w-sm w-full shadow-2xl animate-fade-in">
@@ -454,7 +541,7 @@ export default function Approvement() {
             </div>
             <h3 className="text-base font-bold text-[#0A2240] text-center mb-2">Delete Item</h3>
             <p className="text-sm text-[#6B7A8D] text-center mb-6">
-              Are you sure you want to delete <span className="font-semibold text-[#0A2240]">"{deleteModal.projectName || deleteModal.companyName}"</span>? This action cannot be undone.
+              Are you sure you want to delete <span className="font-semibold text-[#0A2240]">"{deleteModal.projectName}"</span>? This action cannot be undone.
             </p>
             <div className="flex gap-3">
               <button onClick={() => setDeleteModal(null)}
@@ -551,6 +638,19 @@ export default function Approvement() {
                 ?
             </p>
 
+            <div className="mt-4 text-left">
+                <label className="block text-xs font-semibold text-[#0A2240] mb-1.5">
+                    Reason for rejection <span className="text-[#F62440]">*</span>
+                </label>
+                <textarea
+                    value={rejectReason}
+                    onChange={e => setRejectReason(e.target.value)}
+                    rows={3}
+                    placeholder="Explain why this tender is being rejected..."
+                    className="w-full px-4 py-2.5 text-sm border border-[#FFE5BF] rounded-xl bg-white text-[#0A2240] placeholder-[#6B7A8D] focus:outline-none focus:ring-2 focus:ring-red-300 focus:border-red-400 transition-all resize-none"
+                />
+            </div>
+
             <div className="flex gap-3 mt-6">
                 <button
                 onClick={() => setRejectModal(null)}
@@ -561,7 +661,8 @@ export default function Approvement() {
 
                 <button
                 onClick={handleReject}
-                className="flex-1 px-4 py-2.5 rounded-xl bg-red-600 text-white"
+                disabled={!rejectReason.trim()}
+                className="flex-1 px-4 py-2.5 rounded-xl bg-red-600 text-white disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                 Confirm
                 </button>
@@ -574,17 +675,17 @@ export default function Approvement() {
       {/* ── Page Header ────────────────────────────────────────────────── */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-extrabold text-[#0A2240]">Approvement</h1>
-          <p className="text-sm text-[#6B7A8D] mt-0.5">
-            Review and approve tenders and bidder selection requests.
+          <h1 className="text-xl font-display font-bold text-tn-navy">Approvement</h1>
+          <p className="text-sm text-tn-muted mt-0.5">
+            Review and approve tenders and bidder finalization requests.
           </p>
         </div>
-        <nav className="flex items-center gap-1.5 text-xs text-[#6B7A8D]">
+        <nav className="flex items-center gap-1.5 text-xs text-tn-muted">
           <span>Home</span>
           <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
           </svg>
-          <span className="text-[#1A4A8C] font-semibold">Approvement</span>
+          <span className="text-[#1A4A8C] font-medium">Approvement</span>
         </nav>
       </div>
 
@@ -634,7 +735,7 @@ export default function Approvement() {
             onChange={e => setSearch(e.target.value)}
             placeholder={activeTab === 'tenders'
               ? 'Search by Tender ID, Project Name, Department or District...'
-              : 'Search by Bidder ID, Company Name, Tender or District...'
+              : 'Search by Tender ID, Project Name, Department or District...'
             }
             className="w-full pl-10 pr-4 py-2.5 text-sm border border-[#FFE5BF] rounded-xl bg-white text-[#0A2240] placeholder-[#6B7A8D] focus:outline-none focus:ring-2 focus:ring-[#1A4A8C]/30 focus:border-[#1A4A8C] transition-all"
           />
@@ -665,9 +766,38 @@ export default function Approvement() {
         )}
       </div>
 
+      {/* ── Tenders error state ────────────────────────────────────────── */}
+      {activeTab === 'tenders' && tendersError && (
+        <div className="flex flex-col items-center justify-center py-16 bg-white rounded-2xl border border-red-200 border-dashed">
+          <p className="font-bold text-red-600 mb-1">Couldn't load tenders.</p>
+          <p className="text-sm text-[#6B7A8D] mb-4">{tendersError}</p>
+          <button
+            onClick={fetchApprovementTenders}
+            className="px-5 py-2.5 text-sm font-semibold rounded-xl bg-[#1A4A8C] text-white hover:bg-[#0A2240] transition-colors"
+          >
+            Retry
+          </button>
+        </div>
+      )}
+
+      {/* ── Bidders error state ────────────────────────────────────────── */}
+      {activeTab === 'bidders' && biddersError && (
+        <div className="flex flex-col items-center justify-center py-16 bg-white rounded-2xl border border-red-200 border-dashed">
+          <p className="font-bold text-red-600 mb-1">Couldn't load bidder finalization queue.</p>
+          <p className="text-sm text-[#6B7A8D] mb-4">{biddersError}</p>
+          <button
+            onClick={fetchBidderFinalizationTenders}
+            className="px-5 py-2.5 text-sm font-semibold rounded-xl bg-[#1A4A8C] text-white hover:bg-[#0A2240] transition-colors"
+          >
+            Retry
+          </button>
+        </div>
+      )}
+
       {/* ── Cards Grid ──────────────────────────────────────────────────── */}
+      {!((activeTab === 'tenders' && tendersError) || (activeTab === 'bidders' && biddersError)) && (
       <div className={['transition-opacity duration-150', animating ? 'opacity-0' : 'opacity-100'].join(' ')}>
-        {loading ? (
+        {loading || (activeTab === 'tenders' ? tendersLoading : biddersLoading) ? (
           <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-5">
             {[1, 2, 3, 4, 5, 6].map(i => <CardSkeleton key={i} />)}
           </div>
@@ -694,7 +824,7 @@ export default function Approvement() {
             {activeTab === 'tenders'
               ? paginated.map(tender => (
                   <TenderApprovementCard
-                        key={tender.id}
+                        key={tender.recordId}
                         tender={tender}
                         role={role}
                         onView={handleView}
@@ -706,23 +836,20 @@ export default function Approvement() {
                 ))
               : paginated.map(bidder => (
                   <BidderApprovementCard
-                        key={bidder.id}
+                        key={bidder.recordId}
                         bidder={bidder}
-                        role={role}
                         onView={handleView}
                         onEdit={handleEdit}
-                        onConfirmApprove={confirmApprove}
-                        onConfirmReject={confirmReject}
-                        onDelete={confirmDelete}
                     />
                 ))
             }
           </div>
         )}
       </div>
+      )}
 
       {/* ── Pagination ──────────────────────────────────────────────────── */}
-      {!loading && filtered.length > 0 && (
+      {!loading && !(activeTab === 'tenders' ? tendersLoading : biddersLoading) && filtered.length > 0 && (
         <Pagination
           currentPage={currentPage}
           totalPages={totalPages}

@@ -6,9 +6,12 @@ import {
   Building2, MapPin, FileText, Phone, Hash, AlertCircle,
   ClipboardList, Tag,
 } from 'lucide-react'
-import RESOURCES from '../data/resourceData.js'
+import { useApi } from '../api/client'
 
 const FIELDS = [
+  { id:'startDate',     label:'Required From Date',    icon:Calendar,     type:'date',     required:true },
+  { id:'endDate',       label:'Required Until Date',   icon:Calendar,     type:'date',     required:true },
+  { id:'requiredQuantity', label:'Resources Required', icon:ClipboardList, type:'number', placeholder:'Enter quantity', required:true },
   { id:'applicantName', label:'Applicant Full Name',   icon:User,         type:'text',     placeholder:'Enter your full name',                         required:true },
   { id:'designation',   label:'Designation',           icon:User,         type:'text',     placeholder:'e.g. Assistant Executive Engineer',             required:true },
   { id:'department',    label:'Department',            icon:Building2,    type:'select',   options:['Public Works Department','Highways Department','Rural Development','TANGEDCO','TWAD Board','Chennai Corporation','Health Department','Education Department'], required:true },
@@ -17,48 +20,160 @@ const FIELDS = [
   { id:'projectName',   label:'Project Name',          icon:ClipboardList,type:'text',     placeholder:'Name of the project',                           required:true },
   { id:'projectId',     label:'Tender / Project ID',   icon:Hash,         type:'text',     placeholder:'e.g. TN/PWD/2026/045',                          required:true },
   { id:'purpose',       label:'Purpose of Use',        icon:FileText,     type:'textarea', placeholder:'Briefly describe how this resource will be used...', required:true },
-  { id:'startDate',     label:'Required From Date',    icon:Calendar,     type:'date',     required:true },
-  { id:'endDate',       label:'Required Until Date',   icon:Calendar,     type:'date',     required:true },
   { id:'contactNumber', label:'Contact Number',        icon:Phone,        type:'tel',      placeholder:'10-digit mobile number',                        required:true },
   { id:'remarks',       label:'Additional Remarks',    icon:FileText,     type:'textarea', placeholder:'Any additional notes (optional)',                required:false },
 ]
 
+// Returns tomorrow's date in YYYY-MM-DD format
+const toISODate = (d) => d.toISOString().split('T')[0]
+
+const getMinStartDate = () => {
+  const d = new Date()
+  d.setDate(d.getDate() + 1)
+  return toISODate(d)
+}
+
+const getMinEndDate = (startDate) => {
+  if (!startDate) return undefined
+  return startDate
+}
+
 export default function GetResourcePage() {
   const { state }  = useLocation()
   const navigate   = useNavigate()
-  const resource   = state?.resource || RESOURCES[0]
+  const { apiFetch } = useApi()
+  const resource   = state?.resource
+  const district = resource?.district?.name || resource?.district?.code || resource?.district || 'Not specified'
+  const [availability, setAvailability] = useState(null)
+  const [availabilityLoading, setAvailabilityLoading] = useState(false)
 
   // Always open at the very top of the page
   useEffect(() => {
     window.scrollTo(0, 0)
   }, [])
 
-  const [form,      setForm]      = useState({})
-  const [submitted, setSubmitted] = useState(false)
+  useEffect(() => {
+    if (!resource) navigate('/search-resource', { replace: true })
+  }, [navigate, resource])
+
+  const [form,      setForm]      = useState({
+    startDate: state?.startDate || '',
+    endDate: state?.endDate || '',
+  })
   const [errors,    setErrors]    = useState({})
+  const [submitted, setSubmitted] = useState(false)
+  const [submitting, setSubmitting] = useState(false)
+  const [submitError, setSubmitError] = useState('')
+  const [requestId, setRequestId] = useState('')
+
+  const availableUnits = availability?.availableQuantity ?? resource?.available ?? 0
+  const datesValid = Boolean(form.startDate && form.endDate && form.startDate <= form.endDate)
+
+  useEffect(() => {
+    if (!datesValid) {
+      setAvailability(null)
+      return undefined
+    }
+    const controller = new AbortController()
+    if (!resource) return undefined
+    const params = new URLSearchParams({ requiredFrom: form.startDate, requiredTo: form.endDate })
+    setAvailabilityLoading(true)
+    apiFetch(`/resources/${resource._id || resource.id}/availability?${params}`, { signal: controller.signal })
+      .then(setAvailability)
+      .catch(err => {
+        if (err.name !== 'AbortError') setSubmitError(err.message || 'Failed to calculate availability.')
+      })
+      .finally(() => setAvailabilityLoading(false))
+    return () => controller.abort()
+  }, [apiFetch, resource, form.startDate, form.endDate, datesValid])
+
+  if (!resource) return null
+
+  const minStartDate = getMinStartDate()
+  const minEndDate = getMinEndDate(form.startDate)
 
   const allFilled = FIELDS.filter(f => f.required).every(f => {
     const val = form[f.id]
     return val && String(val).trim() !== ''
-  })
+  }) && datesValid
 
   const handleChange = (id, value) => {
-    setForm(prev => ({ ...prev, [id]: value }))
-    if (errors[id]) setErrors(prev => ({ ...prev, [id]: false }))
+    setForm(prev => {
+      const next = { ...prev, [id]: value }
+      if (id === 'startDate' && prev.endDate && prev.endDate < value) {
+        next.endDate = ''
+      }
+      return next
+    })
+    if (errors[id]) setErrors(prev => ({ ...prev, [id]: undefined }))
   }
 
   const validate = () => {
     const newErrors = {}
     FIELDS.filter(f => f.required).forEach(f => {
-      if (!form[f.id] || !String(form[f.id]).trim()) newErrors[f.id] = true
+      if (!form[f.id] || !String(form[f.id]).trim()) {
+        newErrors[f.id] = `${f.label} is required.`
+      }
     })
-    if (form.startDate && form.endDate && form.endDate < form.startDate) newErrors.endDate = true
-    if (form.contactNumber && !/^\d{10}$/.test(form.contactNumber.replace(/\s/g, ''))) newErrors.contactNumber = true
+
+    if (!form.startDate) {
+      newErrors.startDate = 'Please select Required From date.'
+    }
+    if (!form.endDate) {
+      newErrors.endDate = 'Please select Required To date.'
+    } else if (form.startDate && form.endDate < form.startDate) {
+      newErrors.endDate = 'Required From date cannot be after Required To date.'
+    }
+
+    const qty = Number(form.requiredQuantity)
+    if (!form.requiredQuantity || !Number.isInteger(qty) || qty <= 0) {
+      newErrors.requiredQuantity = 'Quantity must be a positive number.'
+    } else if (qty > (resource.available || 0)) {
+      newErrors.requiredQuantity = 'Requested quantity exceeds the total resource quantity.'
+    } else if (datesValid && availability && qty > availableUnits) {
+      newErrors.requiredQuantity = `Only ${availableUnits} resources are available for the selected date range.`
+    }
+
+    if (form.contactNumber && !/^\d{10}$/.test(form.contactNumber.replace(/\s/g, ''))) {
+      newErrors.contactNumber = 'Enter a valid 10-digit number.'
+    }
+
     setErrors(newErrors)
     return Object.keys(newErrors).length === 0
   }
 
-  const handleApply = () => { if (validate()) setSubmitted(true) }
+  const handleApply = async () => {
+    if (!validate() || submitting) return
+
+    setSubmitError('')
+    setSubmitting(true)
+    try {
+      const data = await apiFetch(`/resources/${resource._id || resource.id}/apply`, {
+        method: 'POST',
+        body: JSON.stringify({
+          requiredFrom: form.startDate,
+          requiredTo: form.endDate,
+          requiredQuantity: Number(form.requiredQuantity),
+          applicantName: form.applicantName.trim(),
+          designation: form.designation.trim(),
+          department: form.department,
+          organization: form.organization.trim(),
+          district: form.district,
+          projectName: form.projectName.trim(),
+          projectId: form.projectId.trim(),
+          purpose: form.purpose.trim(),
+          contactNumber: form.contactNumber.replace(/\s/g, ''),
+          remarks: (form.remarks || '').trim(),
+        }),
+      })
+      setRequestId(data.requestId || '')
+      navigate('/applied-resources', { replace: true })
+    } catch (err) {
+      setSubmitError(err.message || 'Failed to submit the resource request.')
+    } finally {
+      setSubmitting(false)
+    }
+  }
 
   const goBack = () => {
     window.scrollTo({ top: 0, behavior: 'instant' })
@@ -72,7 +187,6 @@ export default function GetResourcePage() {
 
   /* ── Success screen ── */
   if (submitted) {
-    const refNo = `REQ/${new Date().getFullYear()}/${Math.floor(Math.random() * 90000) + 10000}`
     return (
       <div className="min-h-screen bg-tn-cream flex items-center justify-center p-4 animate-fade-in">
         <div className="bg-white rounded-2xl border border-tn-border shadow-sm p-8 sm:p-12 text-center max-w-[600px] w-full">
@@ -85,7 +199,7 @@ export default function GetResourcePage() {
           </p>
           <div className="bg-tn-cream rounded-xl border border-tn-border p-5 mb-6 text-left space-y-3">
             {[
-              ['Reference Number', refNo,              true],
+              ['Request ID',         requestId,         true],
               ['Resource',         resource.name,      false],
               ['Applicant',        form.applicantName, false],
               ['Department',       form.department,    false],
@@ -139,22 +253,22 @@ export default function GetResourcePage() {
           </svg>
         </button>
         <div className="mt-1 pl-1">
-          <h1 className="text-lg font-extrabold text-tn-navy leading-tight">Get Resource</h1>
-          <p className="text-xs text-tn-muted mt-0.5">{resource.id} · {resource.name}</p>
+          <h1 className="text-xl font-display font-bold text-tn-navy leading-tight">Get Resource</h1>
+          <p className="text-sm text-tn-muted mt-0.5">{resource._id || resource.id} · {resource.name}</p>
         </div>
       </div>
 
       {/* ── Full-width resource banner (same as ResourceDetailPage) ── */}
       <div className="relative w-full h-40 sm:h-52 overflow-hidden bg-tn-navy">
         <img
-          src={resource.image}
+          src={resource.image || ''}
           alt={resource.name}
           className="w-full h-full object-cover opacity-40"
         />
         <div className="absolute inset-0 flex items-center px-4 sm:px-8">
           <div className="flex items-center gap-4 sm:gap-5">
             <img
-              src={resource.image}
+              src={resource.image || ''}
               alt={resource.name}
               className="w-16 h-16 sm:w-20 sm:h-20 rounded-xl object-cover flex-shrink-0 border-2 border-white/30 shadow-lg"
             />
@@ -170,10 +284,10 @@ export default function GetResourcePage() {
                   <Tag size={11} />{resource.category}
                 </span>
                 <span className="flex items-center gap-1">
-                  <MapPin size={11} />{resource.district}
+                  <MapPin size={11} />{district}
                 </span>
                 <span className="font-bold text-yellow-300">
-                  ₹{resource.dailyRate.toLocaleString('en-IN')}/day
+                  Daily rate not specified
                 </span>
               </div>
             </div>
@@ -200,10 +314,15 @@ export default function GetResourcePage() {
           </h2>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
-            {FIELDS.map(field => (
+            {FIELDS.map(field => {
+              const isEndDate = field.id === 'endDate'
+              const isStartDate = field.id === 'startDate'
+              const endDateLocked = isEndDate && !form.startDate
+
+              return (
               <div key={field.id} className={field.type === 'textarea' ? 'sm:col-span-2' : ''}>
                 <label className="block text-[10px] font-bold text-tn-muted uppercase tracking-widest mb-1.5">
-                  {field.label}
+                  {field.id === 'requiredQuantity' ? `${field.label} (${availableUnits} available)` : field.label}
                   {field.required && <span className="text-red-500 ml-1">*</span>}
                 </label>
 
@@ -235,21 +354,35 @@ export default function GetResourcePage() {
                       value={form[field.id] || ''}
                       onChange={e => handleChange(field.id, e.target.value)}
                       placeholder={field.placeholder}
-                      className={inputClass(field.id)}
+                      min={
+                        field.id === 'requiredQuantity' ? 1
+                          : isStartDate ? minStartDate
+                          : isEndDate ? minEndDate
+                          : undefined
+                      }
+                      max={field.id === 'requiredQuantity' && datesValid ? availableUnits : undefined}
+                      disabled={field.id === 'requiredQuantity' ? !datesValid || availabilityLoading : endDateLocked}
+                      title={endDateLocked ? 'Please choose the "Required From" date first' : undefined}
+                      className={inputClass(field.id) + (endDateLocked ? ' opacity-50 cursor-not-allowed' : '')}
                     />
                   </div>
+                )}
+
+                {isEndDate && endDateLocked && !errors[field.id] && (
+                  <p className="text-[11px] text-tn-muted mt-1 flex items-center gap-1">
+                    <AlertCircle size={11} />
+                    Choose the "Required From" date first.
+                  </p>
                 )}
 
                 {errors[field.id] && (
                   <p className="text-[11px] text-red-500 mt-1 flex items-center gap-1">
                     <AlertCircle size={11} />
-                    {field.id === 'endDate'       ? 'End date must be after start date.'
-                      : field.id === 'contactNumber' ? 'Enter a valid 10-digit number.'
-                      : `${field.label} is required.`}
+                    {typeof errors[field.id] === 'string' ? errors[field.id] : `${field.label} is required.`}
                   </p>
                 )}
               </div>
-            ))}
+            )})}
           </div>
 
           {/* Declaration */}
@@ -263,18 +396,21 @@ export default function GetResourcePage() {
           </div>
 
           {/* Submit */}
+          {submitError && (
+            <p className="mt-4 text-sm text-red-600 text-center">{submitError}</p>
+          )}
           <div className="mt-6 flex flex-col sm:flex-row gap-3">
             <button
               onClick={handleApply}
-              disabled={!allFilled}
+              disabled={!allFilled || submitting}
               className={[
                 'flex-1 py-3.5 rounded-xl text-sm font-bold transition-all duration-200 flex items-center justify-center gap-2',
-                allFilled
+                allFilled && !submitting
                   ? 'bg-tn-blue hover:bg-tn-navy text-white shadow-md hover:shadow-lg active:scale-[0.98]'
                   : 'bg-tn-blue text-white opacity-30 blur-[1px] cursor-not-allowed pointer-events-none select-none',
               ].join(' ')}
             >
-              <CheckCircle size={16} /> Apply for Resource
+              <CheckCircle size={16} /> {submitting ? 'Submitting...' : 'Apply for Resource'}
             </button>
             <button
               onClick={goBack}

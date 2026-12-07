@@ -1,4 +1,5 @@
-import React, { createContext, useContext, useState } from 'react'
+import React, { createContext, useContext, useState, useEffect, useCallback } from 'react'
+import { getMeRequest } from '../api/authApi'
 
 export const ROLES = {
   PUBLIC:              'public',
@@ -52,9 +53,10 @@ export const NAV_CONFIG = {
     { label: 'Dashboard',              path: '/dashboard/tender-analysis',        icon: 'dash'     },
     { label: 'Saved & Create Tenders', path: '/create-saved-tenders',icon: 'doc'      },
     { label: 'Reports & Feedbacks',    path: '/reports',          icon: 'chart'    },
+    { label: 'Conflicts',              path: '/conflicts',        icon: 'conflict' },
     { label: 'Cancelled / Retendered', path: '/cancelled',        icon: 'retender' },
     { label: 'Check Tender Status',    path: '/tender-status',    icon: 'status'   },
-    { label: 'Bidder Selection',       path: '/bidder-selection', icon: 'users'    },
+    { label: 'Approved',               path: '/approved', icon: 'users'    },
   ],
 
   [ROLES.DEPARTMENT_HEAD]: [
@@ -64,42 +66,46 @@ export const NAV_CONFIG = {
     { label: 'Reports & Feedbacks',    path: '/reports',          icon: 'chart'    },
     { label: 'Conflicts',              path: '/conflicts',        icon: 'conflict' },
     { label: 'Resource Sharing',       path: '/resource-sharing', icon: 'share'    },
+    { label: 'Add Resources', path: '/add-resources', icon: 'Boxes' },
     { label: 'Cancelled / Retendered', path: '/cancelled',        icon: 'retender' },
     { label: 'Check Tender Status',    path: '/tender-status',    icon: 'status'   },
-    { label: 'Bidder Selection',       path: '/bidder-selection', icon: 'users'    },
+    { label: 'Tender Financial Changes', path: '/review-financial-changes', icon: 'finance' },
+    { label: 'Approved',               path: '/approved', icon: 'users'    },
     { label: 'Approvement',            path: '/approvement',      icon: 'approve'  },
   ],
 
   [ROLES.ADMINISTRATOR]: [
     { label: 'Home',                   path: '/home',           icon: 'home'     },
     { label: 'Dashboard',              path: '/dashboard/tender-analysis',      icon: 'dash'     },
+    { label: 'Add New User',           path: '/admin/users',    icon: 'adduser'  },
     { label: 'Reports & Feedbacks',    path: '/reports',        icon: 'chart'    },
     { label: 'Conflicts',              path: '/conflicts',      icon: 'conflict' },
     { label: 'Cancelled / Retendered', path: '/cancelled',      icon: 'retender' },
     { label: 'Check Tender Status',    path: '/tender-status',  icon: 'status'   },
-    { label: 'Bidder List',            path: '/bidder-list',    icon: 'users'    },
+    { label: 'Approved',               path: '/approved',    icon: 'users'    },
     { label: 'Approvement',            path: '/approvement',    icon: 'approve'  },
   ],
 
   [ROLES.FINANCIAL]: [
     { label: 'Home',                     path: '/home',              icon: 'home'    },
     { label: 'Pending',                  path: '/pending',           icon: 'pending' },
-    { label: 'Completed',                path: '/completed',         icon: 'completed'    },
     { label: 'Cancelled / Retendered',   path: '/cancelled',         icon: 'retender'},
     { label: 'Tender Financial Changes', path: '/financial-changes', icon: 'finance' },
+    { label: 'Approved',               path: '/approved', icon: 'users'    },
   ],
 
   [ROLES.TENDER_AUTHORITY]: [
     { label: 'Home',         path: '/home',         icon: 'home'         },
     { label: 'Pending',      path: '/pending',      icon: 'pending'      },
-    { label: 'Completed',    path: '/completed',    icon: 'completed'    },
     { label: 'Cancelled / Retendered',    path: '/cancelled',           icon: 'retender' },
     { label: 'Applications', path: '/applications', icon: 'applications' },
+    { label: 'Approved',               path: '/approved', icon: 'users'    },
   ],
 
   [ROLES.TENDER_PERSON]: [
     { label: 'Home',               path: '/home',                icon: 'home'         },
     { label: 'Apply Tenders',      path: '/apply-tenders',       icon: 'apply'        },
+    { label: 'Applied Tenders',    path: '/applied-tenders',     icon: 'savedtenders' },
     { label: 'Tender by Department',path: '/tenders-by-dept',    icon: 'building'     },
     { label: 'Tender by Location', path: '/tenders-by-location', icon: 'mappin'       },
     { label: 'Tender by Organization',path: '/tenders-by-org',   icon: 'org'          },
@@ -107,6 +113,7 @@ export const NAV_CONFIG = {
     { label: 'Your Tenders',       path: '/your-tenders',        icon: 'mytenders'    },
     { label: 'Cancelled Tenders',  path: '/cancelled',           icon: 'retender'     },
     { label: 'Search Resource',    path: '/search-resource',     icon: 'search'       },
+    { label: 'Applied Resources',  path: '/applied-resources',   icon: 'clipboard'    },
     { label: 'Tender Cum Auction', path: '/auction',             icon: 'gavel'        },
   ],
 }
@@ -114,9 +121,90 @@ export const NAV_CONFIG = {
 const RoleContext = createContext(null)
 
 export function RoleProvider({ children }) {
-  const [role, setRole] = useState(ROLES.PUBLIC)
+  const [user, setUser] = useState(() => {
+    try {
+      const stored = localStorage.getItem('user')
+      return stored ? JSON.parse(stored) : null
+    } catch {
+      return null
+    }
+  })
+
+  const [role, setRoleState] = useState(() => {
+    try {
+      const token = localStorage.getItem('token')
+      const stored = localStorage.getItem('user')
+      if (token && stored) {
+        const u = JSON.parse(stored)
+        const userRole = u?.role || u?.roleName || u?.roleId?.name
+        if (userRole && Object.values(ROLES).includes(userRole)) {
+          return userRole
+        }
+      }
+    } catch {}
+    return ROLES.PUBLIC
+  })
+
+  const [loading, setLoading] = useState(true)
+
+  // Fetch and verify authentic user & role from the backend
+  const refreshUser = useCallback(async () => {
+    const token = localStorage.getItem('token')
+    if (!token) {
+      setUser(null)
+      setRoleState(ROLES.PUBLIC)
+      setLoading(false)
+      return
+    }
+
+    try {
+      const res = await getMeRequest()
+      if (res?.user && res?.role) {
+        setUser(res.user)
+        setRoleState(res.role)
+        localStorage.setItem('user', JSON.stringify(res.user))
+      }
+    } catch (err) {
+      console.warn('Could not verify backend session:', err.message)
+      // If token is invalid / expired, purge session
+      if (err.message?.includes('401') || err.message?.includes('Authentication')) {
+        localStorage.removeItem('token')
+        localStorage.removeItem('user')
+        setUser(null)
+        setRoleState(ROLES.PUBLIC)
+      }
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    refreshUser()
+  }, [refreshUser])
+
+  const logout = useCallback(() => {
+    localStorage.removeItem('token')
+    localStorage.removeItem('user')
+    setUser(null)
+    setRoleState(ROLES.PUBLIC)
+    window.location.replace('/login')
+  }, [])
+
+  const setRole = useCallback((newRole) => {
+    // Only allow setting valid role internally or during auth transitions
+    setRoleState(newRole)
+    try {
+      const stored = localStorage.getItem('user')
+      if (stored) {
+        const u = JSON.parse(stored)
+        u.role = newRole
+        localStorage.setItem('user', JSON.stringify(u))
+      }
+    } catch {}
+  }, [])
+
   return (
-    <RoleContext.Provider value={{ role, setRole }}>
+    <RoleContext.Provider value={{ user, role, setRole, loading, logout, refreshUser }}>
       {children}
     </RoleContext.Provider>
   )

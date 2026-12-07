@@ -46,3 +46,74 @@
     @apply bg-tn-light text-tn-blue border-l-4 border-tn-blue pl-3;
   }
 }
+
+@keyframes slideLeftToRight {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+.animate-slide-left-to-right {
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+  animation: slideLeftToRight 22s linear infinite;
+  will-change: transform;
+}
+
+.animate-slide-left-to-right:hover {
+  animation-play-state: paused;
+}
+
+/* ── Seamless Right-to-Left Continuous Ticker Marquee ── */
+@keyframes marqueeRightToLeft {
+  0% {
+    transform: translateX(0%);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+.animate-marquee-right-to-left {
+  display: flex;
+  width: max-content;
+  animation: marqueeRightToLeft 32s linear infinite;
+  will-change: transform;
+}
+
+.animate-marquee-right-to-left:hover,
+.group:hover .animate-marquee-right-to-left {
+  animation-play-state: paused;
+}
+
+/* Hide scrollbar for Chrome, Safari, Edge and Firefox */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Custom subtle scrollbar for conflict cards */
+.conflict-card-scroll::-webkit-scrollbar {
+  width: 4px;
+}
+.conflict-card-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.conflict-card-scroll::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 9999px;
+}
+.conflict-card-scroll::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
+.conflict-card-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: #cbd5e1 transparent;
+}

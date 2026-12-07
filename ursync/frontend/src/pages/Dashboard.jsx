@@ -24,8 +24,9 @@
 // component is resolved directly instead of going through
 // GROUP_METRIC_COMPONENTS/GROUP_COMPONENTS, and it reads msrYear/msrMonth
 // instead of fyFrom/fyTo.
-import React, { useState } from 'react'
+import React, { useState, useEffect } from 'react'
 import { useOutletContext } from 'react-router-dom'
+import { useApi } from '../api/client'
 import DashboardSidebar, { DESCRIPTIVE_GROUPS, KPI_GROUPS, DISTRIBUTION_GROUPS } from '../components/DashboardSidebar'
 import Icon from '../components/Icon'
 import NumberWiseAnalysis from './dashboard/NumberWiseAnalysis'
@@ -50,7 +51,16 @@ import NumberWisePercentageDistribution from './dashboard/NumberWisePercentageDi
 import ValueWisePercentageDistribution from './dashboard/ValueWisePercentageDistribution'
 import BidderDistributionAnalysis from './dashboard/BidderDistributionAnalysis'
 import MsrReport from './dashboard/MsrReport'
-import { FINANCIAL_YEARS, YEAR_RANGE_OPTIONS, OVERVIEW_STATS, MSR_MONTHS } from '../data/dashboardMockData'
+import { FINANCIAL_YEARS, YEAR_RANGE_OPTIONS, MSR_MONTHS, getDefaultRollingFyRange } from '../utils/financialYearUtils'
+
+const DEFAULT_OVERVIEW_STATS = [
+  { label: 'Tenders Published', value: '-', sub: '2007 – Till Date', icon: 'doc', tone: 'blue' },
+  { label: 'Tender Value (Approx.)', value: '-', sub: 'Cumulative Value', icon: 'rupee', tone: 'emerald' },
+  { label: 'Bids Received', value: '-', sub: 'Cumulative', icon: 'inbox', tone: 'amber' },
+  { label: 'Organizations', value: '-', sub: 'Registered', icon: 'building', tone: 'navy' },
+  { label: 'Bidders', value: '-', sub: 'Registered', icon: 'users', tone: 'red' },
+  { label: 'Dept. Users', value: '-', sub: 'Active Users', icon: 'usercheck', tone: 'slate' },
+]
 
 const TOP_NAV_ITEMS = [
   { id: 'descriptive', label: 'Descriptive Analysis' },
@@ -126,14 +136,41 @@ export default function Dashboard() {
   const [activeTopNav, setActiveTopNav] = useState('descriptive')
   const [activeGroup, setActiveGroup] = useState('tenderAnalysis')
   const [activeMetric, setActiveMetric] = useState('numberWise')
-  const [fyFrom, setFyFrom] = useState('2021-22')
-  const [fyTo, setFyTo] = useState('2026-27')
-  const [yearRange, setYearRange] = useState(YEAR_RANGE_OPTIONS[0])
+  const defaultFy = getDefaultRollingFyRange(6)
+  const [fyFrom, setFyFrom] = useState(defaultFy.fyFrom)
+  const [fyTo, setFyTo] = useState(defaultFy.fyTo)
+  const [yearRange, setYearRange] = useState(YEAR_RANGE_OPTIONS[YEAR_RANGE_OPTIONS.length - 1] || '2025–2026')
 
   // Monthly Report (MSR Report) filter state — controlled by
   // DashboardSidebar's 'monthly' branch, consumed by MsrReport.
   const [msrYear, setMsrYear] = useState('2026-27')
   const [msrMonth, setMsrMonth] = useState('June')
+
+  const { apiFetch } = useApi()
+  const [overviewStats, setOverviewStats] = useState(DEFAULT_OVERVIEW_STATS)
+  const [statsLoading, setStatsLoading] = useState(false)
+
+  // Fetch real-time portal overview stats
+  useEffect(() => {
+    let isMounted = true
+    async function fetchStats() {
+      try {
+        setStatsLoading(true)
+        const res = await apiFetch('/dashboard/overview-stats')
+        if (isMounted && res?.success && Array.isArray(res.stats)) {
+          setOverviewStats(res.stats)
+        }
+      } catch (err) {
+        console.error('Failed to fetch dashboard overview stats:', err)
+      } finally {
+        if (isMounted) setStatsLoading(false)
+      }
+    }
+    fetchStats()
+    return () => {
+      isMounted = false
+    }
+  }, [apiFetch])
 
   function handleTopNavChange(id) {
     setActiveTopNav(id)
@@ -183,6 +220,24 @@ export default function Dashboard() {
     return group?.label || 'This section'
   }
 
+  function handleFyFromChange(newFrom) {
+    setFyFrom(newFrom)
+    const fromIdx = FINANCIAL_YEARS.indexOf(newFrom)
+    const toIdx = FINANCIAL_YEARS.indexOf(fyTo)
+    if (fromIdx !== -1 && toIdx !== -1 && fromIdx > toIdx) {
+      setFyTo(newFrom)
+    }
+  }
+
+  function handleFyToChange(newTo) {
+    setFyTo(newTo)
+    const fromIdx = FINANCIAL_YEARS.indexOf(fyFrom)
+    const toIdx = FINANCIAL_YEARS.indexOf(newTo)
+    if (fromIdx !== -1 && toIdx !== -1 && toIdx < fromIdx) {
+      setFyFrom(newTo)
+    }
+  }
+
   return (
     <div className="h-full flex overflow-hidden bg-tn-cream">
       <DashboardSidebar
@@ -196,11 +251,20 @@ export default function Dashboard() {
         financialYears={FINANCIAL_YEARS}
         fyFrom={fyFrom}
         fyTo={fyTo}
-        onFyFromChange={setFyFrom}
-        onFyToChange={setFyTo}
+        onFyFromChange={handleFyFromChange}
+        onFyToChange={handleFyToChange}
         yearRangeOptions={YEAR_RANGE_OPTIONS}
         yearRange={yearRange}
-        onYearRangeChange={setYearRange}
+        onYearRangeChange={(val) => {
+          setYearRange(val)
+          if (val) {
+            const parts = val.split(/[–-]/)
+            const yr = parseInt(parts[parts.length - 1], 10)
+            if (yr) {
+              setFyTo(`${yr}-${String((yr + 1) % 100).padStart(2, '0')}`)
+            }
+          }
+        }}
         msrMonths={MSR_MONTHS}
         msrYear={msrYear}
         onMsrYearChange={setMsrYear}
@@ -216,14 +280,14 @@ export default function Dashboard() {
 
         <main className="flex-1 overflow-y-auto p-4 md:p-6 lg:p-8 space-y-6 animate-fade-in">
           <div>
-            <h1 className="text-2xl font-display font-bold text-tn-navy">Government of Tamil Nadu</h1>
-            <p className="text-sm text-tn-muted mt-0.5">E-procurement analytics &amp; reporting dashboard.</p>
+            <h1 className="text-2xl font-display font-bold text-tn-navy">URSYNC</h1>
+            <p className="text-sm text-tn-muted mt-0.5">e-Tender Management System (Analytics Dashboard)</p>
           </div>
 
           {/* Overview stat cards */}
           <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-4">
-            {OVERVIEW_STATS.map((stat) => (
-              <StatCard key={stat.label} {...stat} />
+            {overviewStats.map((stat) => (
+              <StatCard key={stat.label} {...stat} loading={statsLoading} />
             ))}
           </div>
 
@@ -231,6 +295,7 @@ export default function Dashboard() {
             <ActiveMetricComponent
               fyFrom={fyFrom}
               fyTo={fyTo}
+              yearRange={yearRange}
               msrYear={msrYear}
               msrMonth={msrMonth}
             />
@@ -291,19 +356,38 @@ function TopNav({ activeTopNav, onChange }) {
   )
 }
 
-function StatCard({ label, value, sub, icon, tone }) {
+function StatCard({ label, value, sub, icon, tone, loading }) {
   const toneMap = {
     blue: 'bg-tn-blue', navy: 'bg-tn-navy', emerald: 'bg-emerald-500',
     amber: 'bg-amber-500', red: 'bg-red-500', slate: 'bg-slate-500',
   }
+  const displayVal = loading ? '...' : value
+  const len = String(displayVal || '').length
+
+  // Dynamically scale text size using clamp, whitespace-nowrap, and tracking-tight
+  const valueSizeClass =
+    len > 22 ? 'text-[clamp(0.60rem,1.1vw,0.70rem)]' :
+    len > 18 ? 'text-[clamp(0.68rem,1.3vw,0.78rem)]' :
+    len > 14 ? 'text-[clamp(0.78rem,1.5vw,0.90rem)]' :
+    len > 10 ? 'text-[clamp(0.92rem,1.8vw,1.05rem)]' :
+    len > 7  ? 'text-[clamp(1.05rem,2.0vw,1.18rem)]' :
+    'text-[clamp(1.15rem,2.2vw,1.25rem)]'
+
   return (
-    <div className={`rounded-2xl ${toneMap[tone] || 'bg-tn-blue'} text-white p-4 shadow-sm`}>
-      <div className="flex items-center justify-between mb-2">
-        <p className="text-lg sm:text-xl font-bold leading-tight truncate" title={value}>{value}</p>
-        <Icon name={icon} className="w-5 h-5 text-white/70 flex-shrink-0" />
+    <div className={`rounded-2xl ${toneMap[tone] || 'bg-tn-blue'} text-white p-3.5 sm:p-4 shadow-sm flex flex-col justify-between min-h-[92px] overflow-hidden`}>
+      <div className="flex items-center justify-between gap-1 mb-1.5 min-w-0">
+        <p
+          className={`font-bold leading-none whitespace-nowrap tracking-tight ${valueSizeClass}`}
+          title={value}
+        >
+          {displayVal}
+        </p>
+        <Icon name={icon} className="w-5 h-5 text-white/70 flex-shrink-0 ml-1" />
       </div>
-      <p className="text-[11px] text-white/80 font-medium leading-snug">{label}</p>
-      {sub && <p className="text-[10px] text-white/60 mt-0.5">{sub}</p>}
+      <div className="min-w-0">
+        <p className="text-[11px] text-white/80 font-medium leading-snug truncate">{label}</p>
+        {sub && <p className="text-[10px] text-white/60 mt-0.5 truncate">{sub}</p>}
+      </div>
     </div>
   )
 }
