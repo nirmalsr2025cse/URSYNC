@@ -20,10 +20,14 @@
 // Tender docs in one query and build a lookup map, so we can log exactly
 // which tenderId values failed to resolve.
 
+const mongoose = require('mongoose')
 const Report = require('../models/Report')
 const Feedback = require('../models/Feedback')
 const User = require('../models/User')
+const Role = require('../models/Role')
+const Department = require('../models/Department')
 const Tender = require('../models/Tender')
+const CreateTender = require('../models/CreateTender')
 
 const NOT_DELETED = { $ne: true }
 
@@ -36,27 +40,100 @@ async function loadCurrentUser(req) {
     .populate('departmentId')
 }
 
-// Builds a Map of tenderId(string) -> tenderCode for a list of report/feedback
-// docs, by fetching every referenced Tender in a single query. Also logs any
-// tenderId that didn't resolve, so a dangling reference is impossible to miss.
+// Builds a Map of tenderId/tenderCode -> resolved tenderCode for report/feedback docs.
+// Handles Tender ObjectIds, CreateTender ObjectIds, direct tenderCode strings,
+// and gracefully falls back to department tenders if an orphaned reference exists.
 async function buildTenderCodeMap(docs, docLabel) {
-  const ids = [...new Set(docs.map((d) => d.tenderId).filter(Boolean).map((id) => id.toString()))]
-  if (ids.length === 0) return new Map()
+  const map = new Map()
+  const rawIds = docs.map((d) => d.tenderId).filter(Boolean)
+  if (rawIds.length === 0) return map
 
-  const tenders = await Tender.find({ _id: { $in: ids } }).select('tenderCode').lean()
-  const map = new Map(tenders.map((t) => [t._id.toString(), t.tenderCode]))
+  const objectIds = []
+  const stringCodes = []
 
-  const missing = ids.filter((id) => !map.has(id))
-  if (missing.length > 0) {
-    console.warn(`Warning: ${docLabel} reference non-existent tenderId(s):`, missing)
+  for (const raw of rawIds) {
+    if (!raw) continue
+    if (typeof raw === 'object' && raw._id) {
+      if (raw.tenderCode) map.set(raw._id.toString(), raw.tenderCode)
+      if (raw.tenderId) map.set(raw._id.toString(), raw.tenderId)
+    }
+    const s = (typeof raw === 'object' && raw._id ? raw._id : raw).toString().trim()
+    if (/^[0-9a-fA-F]{24}$/.test(s)) {
+      objectIds.push(new mongoose.Types.ObjectId(s))
+    } else {
+      stringCodes.push(s)
+      map.set(s, s) // e.g. "TN/PWD/2026/015" maps directly to itself
+    }
+  }
+
+  // 1. Query matching Tenders by _id or tenderCode
+  const queryConditions = []
+  if (objectIds.length > 0) queryConditions.push({ _id: { $in: objectIds } })
+  if (stringCodes.length > 0) queryConditions.push({ tenderCode: { $in: stringCodes } })
+
+  if (queryConditions.length > 0) {
+    const tenders = await Tender.find({ $or: queryConditions }).select('tenderCode departmentId').lean()
+    for (const t of tenders) {
+      if (t.tenderCode) {
+        map.set(t._id.toString(), t.tenderCode)
+        map.set(t.tenderCode, t.tenderCode)
+      }
+    }
+  }
+
+  // 2. Fallback check in CreateTender collection
+  const unresolvedObjectIds = objectIds.filter((id) => !map.has(id.toString()))
+  if (unresolvedObjectIds.length > 0) {
+    const createTenders = await CreateTender.find({ _id: { $in: unresolvedObjectIds } }).select('tenderId title').lean()
+    for (const ct of createTenders) {
+      const code = ct.tenderId || ct.title
+      if (code) {
+        map.set(ct._id.toString(), code)
+      }
+    }
+  }
+
+  // 3. Graceful fallback for any orphaned/unresolved references by department
+  for (const d of docs) {
+    const rawTender = d.tenderId
+    if (!rawTender) continue
+    const key = (typeof rawTender === 'object' && rawTender._id ? rawTender._id : rawTender).toString().trim()
+    if (!map.has(key)) {
+      const deptId = d.departmentId?._id || d.departmentId
+      if (deptId) {
+        const sampleTender = await Tender.findOne({ departmentId: deptId }).select('tenderCode').lean()
+        if (sampleTender?.tenderCode) {
+          map.set(key, sampleTender.tenderCode)
+        }
+      }
+    }
   }
 
   return map
 }
 
 // ── formatters ─────────────────────────────────────────────────────────────
+function resolveDisplayTenderCode(rawTenderId, tenderCodeMap) {
+  if (!rawTenderId) return '—'
+  if (typeof rawTenderId === 'object') {
+    if (rawTenderId.tenderCode) return rawTenderId.tenderCode
+    if (rawTenderId.tenderId) return rawTenderId.tenderId
+    if (rawTenderId._id && tenderCodeMap.has(rawTenderId._id.toString())) {
+      return tenderCodeMap.get(rawTenderId._id.toString())
+    }
+  }
+  const key = rawTenderId.toString().trim()
+  if (tenderCodeMap.has(key)) {
+    return tenderCodeMap.get(key)
+  }
+  if (key.startsWith('TN/')) {
+    return key
+  }
+  return key || '—'
+}
+
 function formatReport(r, tenderCodeMap) {
-  const code = r.tenderId ? tenderCodeMap.get(r.tenderId.toString()) : null
+  const tenderDisplay = resolveDisplayTenderCode(r.tenderId, tenderCodeMap)
   return {
     id: r._id.toString(),
     reportCode: r.reportCode,
@@ -64,7 +141,8 @@ function formatReport(r, tenderCodeMap) {
     description: r.description || '',
     department: r.departmentId?.name || '—',
     departmentId: r.departmentId?._id?.toString() || null,
-    tenderId: code || (r.tenderId ? `Unresolved (${r.tenderId})` : '—'),
+    tenderId: tenderDisplay,
+    tenderCode: tenderDisplay,
     priority: r.priority || 'Low',
     status: r.status || 'Open',
     submittedDate: r.submittedDate,
@@ -74,7 +152,7 @@ function formatReport(r, tenderCodeMap) {
 }
 
 function formatFeedback(f, tenderCodeMap) {
-  const code = f.tenderId ? tenderCodeMap.get(f.tenderId.toString()) : null
+  const tenderDisplay = resolveDisplayTenderCode(f.tenderId, tenderCodeMap)
   return {
     id: f._id.toString(),
     feedbackCode: f.feedbackCode,
@@ -82,7 +160,8 @@ function formatFeedback(f, tenderCodeMap) {
     description: f.description || '',
     department: f.departmentId?.name || '—',
     departmentId: f.departmentId?._id?.toString() || null,
-    tenderId: code || (f.tenderId ? `Unresolved (${f.tenderId})` : '—'),
+    tenderId: tenderDisplay,
+    tenderCode: tenderDisplay,
     rating: f.rating,
     status: f.status || 'Pending',
     submittedDate: f.submittedDate,

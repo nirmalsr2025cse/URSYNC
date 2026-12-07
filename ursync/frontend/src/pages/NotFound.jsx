@@ -1,5 +1,6 @@
 import React from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import logoImg from '../assets/Logo.png'
 
 export default function NotFound() {
   const navigate = useNavigate()
@@ -13,12 +14,12 @@ export default function NotFound() {
       {/* Main 404 Container */}
       <div className="relative z-10 max-w-lg w-full bg-white rounded-3xl p-8 sm:p-10 shadow-xl border-2 border-[#FFE5BF] text-center animate-fade-in">
         {/* Government Portal Badge */}
-        <div className="flex items-center justify-center gap-2 mb-6">
-          <div className="w-8 h-8 rounded-full bg-[#FFE5BF] flex items-center justify-center font-display font-bold text-[#0A2240] text-xs select-none border border-[#FFE5BF]">
-            TN
+        <div className="flex items-center justify-center gap-2.5 mb-6">
+          <div className="w-10 h-10 rounded-full bg-white p-0.5 shadow-xs flex items-center justify-center flex-shrink-0">
+            <img src={logoImg} alt="URSYNC Logo" className="w-full h-full object-contain rounded-full" />
           </div>
           <span className="text-xs font-bold text-[#0A2240] uppercase tracking-wider">
-            Tamil Nadu e-Procurement Portal
+            URSYNC — e-Tender Management System
           </span>
         </div>
 
@@ -59,7 +60,7 @@ export default function NotFound() {
 
       {/* Footer */}
       <p className="relative z-10 text-[11px] text-gray-500 mt-6 text-center font-medium">
-        © {new Date().getFullYear()} Government of Tamil Nadu. All rights reserved.
+        © {new Date().getFullYear()} URSYNC. All rights reserved.
       </p>
     </div>
   )

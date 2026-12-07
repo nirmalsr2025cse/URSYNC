@@ -280,8 +280,8 @@ export default function Dashboard() {
 
         <main className="flex-1 overflow-y-auto p-4 md:p-6 lg:p-8 space-y-6 animate-fade-in">
           <div>
-            <h1 className="text-2xl font-display font-bold text-tn-navy">Government of Tamil Nadu</h1>
-            <p className="text-sm text-tn-muted mt-0.5">E-procurement analytics &amp; reporting dashboard.</p>
+            <h1 className="text-2xl font-display font-bold text-tn-navy">URSYNC</h1>
+            <p className="text-sm text-tn-muted mt-0.5">e-Tender Management System (Analytics Dashboard)</p>
           </div>
 
           {/* Overview stat cards */}

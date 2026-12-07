@@ -76,6 +76,10 @@ app.use('/api/financial-changes', financialChangeRoutes) // NEW — Tender Finan
 app.use('/api/financial-changing', financialChangingRoutes)
 app.use('/api', resourceRoutes)
 app.use('/api/dashboard', dashboardRoutes)
+app.use('/api/conflicts', require('./routes/conflictRoutes'))
+app.use('/api/conflict-messages', require('./routes/conflictMessageRoutes'))
+app.use('/api/notifications', require('./routes/notificationRoutes'))
+app.use('/api/admin/users', require('./routes/adminUserRoutes'))
 
 
 

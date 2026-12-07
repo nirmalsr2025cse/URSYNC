@@ -147,7 +147,7 @@ export default function BidderDistributionAnalysis() {
 
       <div className="bg-white rounded-2xl border border-tn-border p-5">
         <h3 className="font-bold text-tn-navy text-sm mb-4">
-          Registered Bidders - Cumulative - Tamil Nadu
+          Registered Bidders - Cumulative - URSYNC
         </h3>
 
         {loading ? (

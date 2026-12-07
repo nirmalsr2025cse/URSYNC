@@ -65,7 +65,7 @@ export default function LastTwelveMonthsTrendBase({ tag, title, badgeLabel, metr
   return (
     <div className="space-y-5">
       <div className="rounded-xl bg-tn-blue text-white px-4 py-2.5 text-sm font-semibold">
-        Last 12 Months Trend in Tamil Nadu
+        Last 12 Months Trend in URSYNC
       </div>
 
       <div className="inline-flex">

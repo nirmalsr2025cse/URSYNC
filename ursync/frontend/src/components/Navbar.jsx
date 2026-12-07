@@ -1,11 +1,35 @@
 import React, { useState, useRef, useEffect } from 'react' //export hooks
 import { Link } from 'react-router-dom'
 import { useRole, ROLES, ROLE_LABELS, ROLE_COLORS } from './RoleContext'
+import { useApi } from '../api/client'
+import NotificationSidebar from './NotificationSidebar'
+import logoImg from '../assets/Logo.png'
 
 export default function Navbar({ onToggleSidebar }) {
   const { user, role, logout } = useRole()
+  const { apiFetch } = useApi()
   const [dropdownOpen, setDropdownOpen] = useState(false)
+  const [notificationSidebarOpen, setNotificationSidebarOpen] = useState(false)
+  const [unreadNotifCount, setUnreadNotifCount] = useState(0)
   const dropdownRef = useRef(null)
+
+  // Fetch unread notifications count
+  useEffect(() => {
+    if (role === ROLES.PUBLIC) return
+    const fetchUnread = async () => {
+      try {
+        const res = await apiFetch('/notifications')
+        if (res?.unreadCount != null) {
+          setUnreadNotifCount(res.unreadCount)
+        }
+      } catch (err) {
+        // quiet error on background check
+      }
+    }
+    fetchUnread()
+    const interval = setInterval(fetchUnread, 20000)
+    return () => clearInterval(interval)
+  }, [role, apiFetch])
 
   // Close dropdown when clicking outside
   useEffect(() => {
@@ -39,17 +63,20 @@ export default function Navbar({ onToggleSidebar }) {
 
         {/* Logo */}
         <div className="flex items-center gap-3 min-w-0">
-          <div className="flex-shrink-0 w-10 h-10 rounded-full bg-tn-gold
-                          flex items-center justify-center font-display font-bold
-                          text-tn-navy text-sm select-none">
-            TN
+          <div className="flex-shrink-0 w-11 h-11 rounded-full bg-white p-0.5 shadow-sm
+                          flex items-center justify-center select-none">
+            <img
+              src={logoImg}
+              alt="URSYNC Logo"
+              className="w-full h-full object-contain rounded-full"
+            />
           </div>
           <div className="min-w-0">
             <p className="text-white font-display font-bold text-sm leading-tight truncate">
-              Tamil Nadu Government
+              URSYNC
             </p>
             <p className="text-white/90 text-xs leading-tight font-medium truncate">
-              Tenders & Department Collaboration Portal
+              e-Tender Management System
             </p>
           </div>
         </div>
@@ -71,6 +98,30 @@ export default function Navbar({ onToggleSidebar }) {
             </svg>
             1800-425-1234
           </a>
+
+          {/* Department Head / Admin Notification Bell */}
+          {isLoggedIn && (
+            <button
+              onClick={() => setNotificationSidebarOpen(true)}
+              className="relative flex items-center justify-center w-8 h-8 rounded-lg text-white hover:bg-white/10 transition-colors"
+              title="Conflict Alerts & Inter-Dept Notifications"
+              aria-label="Open notifications sidebar"
+            >
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth={2}
+                  d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"
+                />
+              </svg>
+              {unreadNotifCount > 0 && (
+                <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 bg-red-500 text-white rounded-full text-[9px] font-bold flex items-center justify-center border-2 border-tn-navy">
+                  {unreadNotifCount > 9 ? '9+' : unreadNotifCount}
+                </span>
+              )}
+            </button>
+          )}
 
           {/* User Account / Login button */}
           <div className="relative" ref={dropdownRef}>
@@ -157,6 +208,12 @@ export default function Navbar({ onToggleSidebar }) {
 
       {/* Gold accent bar */}
       <div className="h-0.5 bg-gradient-to-r from-[#FFE5BF] via-[#FFF2DB] to-[#FFE5BF]" />
+
+      {/* Sliding Notification Sidebar for Department Heads & Admins */}
+      <NotificationSidebar
+        open={notificationSidebarOpen}
+        onClose={() => setNotificationSidebarOpen(false)}
+      />
     </header>
   )
 }

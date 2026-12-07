@@ -24,6 +24,7 @@
 // Treat everything below as "good citizen" UX, not a security control.
 // ─────────────────────────────────────────────────────────────────────────
 import React, { useState, useEffect, useRef, useCallback } from 'react'
+import logoImg from '../assets/Logo.png'
 
 // ── Suspicious-input detection ──────────────────────────────────────────
 // Each pattern targets a specific, well-known injection style. This list
@@ -401,12 +402,12 @@ export default function Login({ onSubmit, onForgotPassword }) {
         />
         <div className="relative px-6 sm:px-10 pt-8 pb-10">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-full bg-white/10 border border-white/20 flex items-center justify-center flex-shrink-0">
-              <span className="font-display font-bold text-xs">TN</span>
+            <div className="w-11 h-11 rounded-full bg-white p-0.5 shadow-sm flex items-center justify-center flex-shrink-0">
+              <img src={logoImg} alt="URSYNC Logo" className="w-full h-full object-contain rounded-full" />
             </div>
             <div>
-              <p className="font-display font-bold text-base leading-tight">Tamil Nadu Government</p>
-              <p className="text-[11px] text-white/60">Tenders &amp; e-Procurement Portal</p>
+              <p className="font-display font-bold text-base leading-tight">URSYNC</p>
+              <p className="text-[11px] text-white/60">e-Tender Management System</p>
             </div>
           </div>
           <p className="mt-4 text-sm text-white/70 max-w-xs">
@@ -430,12 +431,12 @@ export default function Login({ onSubmit, onForgotPassword }) {
         <LedgerMark className="absolute -bottom-8 -right-16 w-40 h-40 text-white opacity-10 pointer-events-none" />
 
         <div className="relative flex items-center gap-3">
-          <div className="w-11 h-11 rounded-full bg-white/10 border border-white/20 flex items-center justify-center flex-shrink-0">
-            <span className="font-display font-bold text-sm">TN</span>
+          <div className="w-12 h-12 rounded-full bg-white p-0.5 shadow-sm flex items-center justify-center flex-shrink-0">
+            <img src={logoImg} alt="URSYNC Logo" className="w-full h-full object-contain rounded-full" />
           </div>
           <div>
-            <p className="font-display font-bold text-lg leading-tight">Tamil Nadu Government</p>
-            <p className="text-xs text-white/60">Tenders &amp; e-Procurement Portal</p>
+            <p className="font-display font-bold text-lg leading-tight">URSYNC</p>
+            <p className="text-xs text-white/60">e-Tender Management System</p>
           </div>
         </div>
 
@@ -474,7 +475,7 @@ export default function Login({ onSubmit, onForgotPassword }) {
               </div>
             </div>
           </div>
-          <p className="text-[11px] text-white/35">A Government of Tamil Nadu digital initiative</p>
+          <p className="text-[11px] text-white/35">A URSYNC digital initiative</p>
         </div>
       </div>
 
@@ -632,7 +633,7 @@ export default function Login({ onSubmit, onForgotPassword }) {
             </div>
           </div>
         </div>
-        <p className="text-center text-[11px] text-tn-muted/70 mt-4">A Government of Tamil Nadu digital initiative</p>
+        <p className="text-center text-[11px] text-tn-muted/70 mt-4">A URSYNC digital initiative</p>
       </footer>
     </div>
   )

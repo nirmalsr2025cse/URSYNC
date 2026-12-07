@@ -103,7 +103,7 @@ export default function ArchiveTenderPage() {
             Tenders in Archive
           </h1>
           <p className="text-sm text-tn-muted mt-0.5">
-            Browse previously closed and archived tenders across Tamil Nadu.
+            Browse previously closed and archived tenders across URSYNC.
           </p>
         </div>
 

@@ -55,6 +55,7 @@ import AppliedTenders from '../pages/AppliedTenders'
 import Approved from '../pages/Approved'
 import AddResources from '../pages/AddResources'
 import AppliedResourcesPage from '../pages/AppliedResourcesPage'
+import AdminUserManagement from '../pages/AdminUserManagement'
 
 function FinancialChangesDispatcher() {
   const { role } = useRole()
@@ -174,10 +175,13 @@ export default function AppRoutes() {
           }
         />
 
-        {/* Department Head & Administrator */}
-        <Route path="/conflicts" element={<RoleRoute allowedRoles={[ROLES.DEPARTMENT_HEAD, ROLES.ADMINISTRATOR]}><Conflicts /></RoleRoute>} />
-        <Route path="/conflicts/:id" element={<RoleRoute allowedRoles={[ROLES.DEPARTMENT_HEAD, ROLES.ADMINISTRATOR]}><ConflictDetails /></RoleRoute>} />
+        {/* Department Employee, Department Head & Administrator */}
+        <Route path="/conflicts" element={<RoleRoute allowedRoles={[ROLES.DEPARTMENT_EMPLOYEE, ROLES.DEPARTMENT_HEAD, ROLES.ADMINISTRATOR]}><Conflicts /></RoleRoute>} />
+        <Route path="/conflicts/:id" element={<RoleRoute allowedRoles={[ROLES.DEPARTMENT_EMPLOYEE, ROLES.DEPARTMENT_HEAD, ROLES.ADMINISTRATOR]}><ConflictDetails /></RoleRoute>} />
         <Route path="/approvement" element={<RoleRoute allowedRoles={[ROLES.DEPARTMENT_HEAD, ROLES.ADMINISTRATOR]}><Approvement /></RoleRoute>} />
+
+        {/* Administrator Only — Add New User & Role Management */}
+        <Route path="/admin/users" element={<RoleRoute allowedRoles={[ROLES.ADMINISTRATOR]}><AdminUserManagement /></RoleRoute>} />
 
         {/* Department Head Only */}
         <Route path="/resource-sharing" element={<RoleRoute allowedRoles={[ROLES.DEPARTMENT_HEAD]}><ResourceSharing /></RoleRoute>} />

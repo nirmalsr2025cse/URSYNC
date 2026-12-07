@@ -169,7 +169,7 @@ export default function BidsAwardedAnalysis({ fyFrom, fyTo }) {
   return (
     <div className="space-y-5">
       <div className="rounded-xl bg-tn-blue text-white px-4 py-2.5 text-sm font-semibold">
-        Tender Analysis in Tamil Nadu
+        Tender Analysis in URSYNC
       </div>
 
       <TabBar tabs={SUB_TABS} activeTab={activeSubTab} onChange={setActiveSubTab} />

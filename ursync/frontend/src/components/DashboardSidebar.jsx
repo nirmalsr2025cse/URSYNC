@@ -437,7 +437,7 @@ export default function DashboardSidebar({
         {/* Footer */}
         <div className="flex-shrink-0 border-t border-tn-border bg-white">
           <p className="text-xs text-tn-muted text-center py-3">
-            © {new Date().getFullYear()} Govt. of Tamil Nadu
+            © {new Date().getFullYear()} URSYNC
           </p>
         </div>
       </aside>

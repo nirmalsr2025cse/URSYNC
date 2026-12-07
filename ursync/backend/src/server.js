@@ -21,5 +21,6 @@ connectDB().then(() => {
     cron.schedule('* * * * *', () => {
       expireResourceRequests().catch(err => console.error('resource request expiry error:', err))
     })
+    require('./jobs/conflictDetectionCron')()
   })
 })

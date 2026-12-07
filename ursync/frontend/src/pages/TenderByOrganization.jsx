@@ -203,7 +203,7 @@ export default function TenderByOrganization() {
             Tenders by Organisation
           </h1>
           <p className="text-sm text-tn-muted mt-0.5">
-            Browse and filter active government tenders across Tamil Nadu by organisation.
+            Browse and filter active government tenders across URSYNC by organisation.
           </p>
         </div>
 

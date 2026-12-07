@@ -148,8 +148,26 @@ const tenderSchema = new Schema(
     deletedAt: { type: Date, default: null },
     version: { type: Number, default: 1 },
     remarks: { type: String, trim: true },
+
+    // ── Conflict Resolution Directives (Added/Updated upon Admin Plan Approval) ──
+    workingTimeRange: { type: String, trim: true, default: null },
+    dailyShift: { type: String, trim: true, default: null },
+    workingHoursPerDay: { type: String, trim: true, default: null },
+    workingDays: { type: String, trim: true, default: null },
+    workMode: { type: String, trim: true, default: null },
+    workZone: { type: String, trim: true, default: null },
+    executionPhase: { type: String, trim: true, default: null },
+    bufferGapDays: { type: Number, default: 0 },
+    appliedConflictPlan: {
+      conflictId: { type: String, default: null },
+      planId: { type: String, default: null },
+      planTitle: { type: String, default: null },
+      planType: { type: String, default: null },
+      appliedAt: { type: Date, default: null },
+      appliedBy: { type: String, default: null },
+    },
   },
-  { timestamps: true }
+  { timestamps: true, strict: false }
 )
 
 // ── Business-rule enforcement + application-window auto-transition ────────

@@ -389,6 +389,36 @@ export default function TenderDetailsView() {
               value={days <= 0 ? 'Closed' : days === 0 ? 'Today' : days + ' days'}
             />
           )}
+          {tender.workingTimeRange && (
+            <InfoRow label="Working Time Range" value={tender.workingTimeRange} accent />
+          )}
+          {tender.dailyShift && (
+            <InfoRow label="Assigned Daily Shift" value={tender.dailyShift} />
+          )}
+          {tender.workingHoursPerDay && (
+            <InfoRow label="Daily Work Hours" value={tender.workingHoursPerDay} />
+          )}
+          {tender.workingDays && (
+            <InfoRow label="Assigned Work Days" value={tender.workingDays} />
+          )}
+          {tender.workMode && (
+            <InfoRow label="Work Execution Mode" value={tender.workMode} />
+          )}
+          {tender.workZone && (
+            <InfoRow label="Assigned Work Zone" value={tender.workZone} />
+          )}
+          {tender.executionPhase && (
+            <InfoRow label="Execution Phase" value={tender.executionPhase} />
+          )}
+          {tender.bufferGapDays > 0 && (
+            <InfoRow label="Buffer Clearance Gap" value={`${tender.bufferGapDays} Days`} />
+          )}
+          {tender.appliedConflictPlan && (
+            <InfoRow
+              label="Applied Conflict Plan"
+              value={`${tender.appliedConflictPlan.planTitle || 'Resolution Plan'}${tender.appliedConflictPlan.conflictId ? ` (${tender.appliedConflictPlan.conflictId})` : ''}`}
+            />
+          )}
         </div>
       </SectionCard>
 

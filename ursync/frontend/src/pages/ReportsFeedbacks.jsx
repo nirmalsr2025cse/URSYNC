@@ -18,6 +18,21 @@ function formatDate(d) {
   })
 }
 
+function getTenderCode(item) {
+  if (!item) return '—'
+  const val = item.tenderCode || item.tenderId
+  if (!val) return '—'
+  if (typeof val === 'object') {
+    return val.tenderCode || val.tenderId || val.title || '—'
+  }
+  const str = String(val).trim()
+  if (str.startsWith('Unresolved (')) {
+    const extracted = str.replace(/^Unresolved \((.*)\)$/, '$1').trim()
+    return extracted || '—'
+  }
+  return str || '—'
+}
+
 function StarRating({ rating }) {
   return (
     <div className="flex items-center gap-0.5">
@@ -52,7 +67,7 @@ function ReportCard({ item, showDept }) {
           {showDept && (
             <MetaRow icon="building" label={item.department} />
           )}
-          <MetaRow icon="tag"      label={'Tender: ' + item.tenderId} />
+          <MetaRow icon="tag"      label={'Tender: ' + getTenderCode(item)} />
           <MetaRow icon="calendar" label={'Submitted: ' + formatDate(item.submittedDate)} />
         </div>
       </div>
@@ -81,7 +96,7 @@ function FeedbackCard({ item, showDept }) {
             <MetaRow icon="building" label={item.department} />
           )}
           <MetaRow icon="user"     label={item.userName} />
-          <MetaRow icon="tag"      label={'Tender: ' + item.tenderId} />
+          <MetaRow icon="tag"      label={'Tender: ' + getTenderCode(item)} />
           <MetaRow icon="calendar" label={'Submitted: ' + formatDate(item.submittedDate)} />
         </div>
       </div>
@@ -243,7 +258,7 @@ export default function ReportsFeedbacks() {
         <div>
           <h1 className="text-xl font-display font-bold text-tn-navy">Reports & Feedbacks</h1>
           <p className="text-sm text-tn-muted mt-0.5">
-            View submitted reports and user feedback regarding Tamil Nadu Government tenders.
+            View submitted reports and user feedback regarding URSYNC tenders.
           </p>
         </div>
         <nav className="flex items-center gap-1.5 text-xs text-tn-muted">

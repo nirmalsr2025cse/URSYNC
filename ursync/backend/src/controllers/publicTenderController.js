@@ -69,6 +69,17 @@ function toCardShape(doc) {
     cancelledAt: doc.cancelledAt || null,
     isRetendered: doc.isRetendered || false,
     retenderedAt: doc.retenderedAt || null,
+
+    // Conflict resolution directives
+    workingTimeRange: doc.workingTimeRange || null,
+    dailyShift: doc.dailyShift || null,
+    workingHoursPerDay: doc.workingHoursPerDay || null,
+    workingDays: doc.workingDays || null,
+    workMode: doc.workMode || null,
+    workZone: doc.workZone || null,
+    executionPhase: doc.executionPhase || null,
+    bufferGapDays: doc.bufferGapDays || 0,
+    appliedConflictPlan: doc.appliedConflictPlan || null,
   }
 }
 

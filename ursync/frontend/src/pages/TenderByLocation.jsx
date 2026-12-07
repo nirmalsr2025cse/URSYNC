@@ -202,7 +202,7 @@ export default function TendersByLocation() {
             Tenders by Location
           </h1>
           <p className="text-sm text-tn-muted mt-0.5">
-            Search active tenders across Tamil Nadu by district and taluk.
+            Search active tenders across URSYNC by district and taluk.
           </p>
         </div>
 

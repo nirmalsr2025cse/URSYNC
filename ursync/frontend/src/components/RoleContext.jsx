@@ -53,6 +53,7 @@ export const NAV_CONFIG = {
     { label: 'Dashboard',              path: '/dashboard/tender-analysis',        icon: 'dash'     },
     { label: 'Saved & Create Tenders', path: '/create-saved-tenders',icon: 'doc'      },
     { label: 'Reports & Feedbacks',    path: '/reports',          icon: 'chart'    },
+    { label: 'Conflicts',              path: '/conflicts',        icon: 'conflict' },
     { label: 'Cancelled / Retendered', path: '/cancelled',        icon: 'retender' },
     { label: 'Check Tender Status',    path: '/tender-status',    icon: 'status'   },
     { label: 'Approved',               path: '/approved', icon: 'users'    },
@@ -76,6 +77,7 @@ export const NAV_CONFIG = {
   [ROLES.ADMINISTRATOR]: [
     { label: 'Home',                   path: '/home',           icon: 'home'     },
     { label: 'Dashboard',              path: '/dashboard/tender-analysis',      icon: 'dash'     },
+    { label: 'Add New User',           path: '/admin/users',    icon: 'adduser'  },
     { label: 'Reports & Feedbacks',    path: '/reports',        icon: 'chart'    },
     { label: 'Conflicts',              path: '/conflicts',      icon: 'conflict' },
     { label: 'Cancelled / Retendered', path: '/cancelled',      icon: 'retender' },

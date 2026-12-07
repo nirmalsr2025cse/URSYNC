@@ -1160,8 +1160,8 @@ export default function ResourceSharing() {
       {/* Tab Bar — white rounded-full outer pill; active tab is a solid
           navy filled pill, inactive tabs are plain blue text with no fill,
           matching the reference "Cancelled / Retendered" style exactly. */}
-      <div className="flex items-center justify-between gap-4 flex-wrap">
-        <div className="inline-flex items-center bg-white border border-tn-border rounded-full p-1 shadow-sm flex-wrap gap-1">
+      <div className="w-full overflow-x-auto no-scrollbar scroll-smooth py-1 -my-1 touch-pan-x">
+        <div className="inline-flex items-center bg-white border border-tn-border rounded-full p-1 shadow-sm flex-nowrap min-w-max gap-1">
           {TABS.map(tab => {
             const isActive = activeTab === tab.id
             return (
@@ -1170,7 +1170,7 @@ export default function ResourceSharing() {
                 id={`tab-${tab.id.toLowerCase()}`}
                 onClick={() => switchTab(tab.id)}
                 className={[
-                  'px-6 py-2 rounded-full text-sm font-semibold transition-all duration-200',
+                  'px-6 py-2 rounded-full text-sm font-semibold transition-all duration-200 flex-shrink-0 whitespace-nowrap',
                   isActive
                     ? 'bg-tn-navy text-white shadow-sm'
                     : 'text-tn-blue border border-tn-border bg-transparent hover:bg-tn-light',

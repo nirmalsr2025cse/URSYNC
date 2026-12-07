@@ -1,0 +1,21 @@
+,Road Construction,Road Widening,Road Resurfacing,Flyover Construction,Bridge Construction,Underground Drainage,Storm Water Drain,Water Supply Pipeline,Sewage Treatment Plant,Underground Cabling,Street Lighting,Solar Installation,Building Construction,School Building,Hospital Building,Park & Landscaping,Solid Waste Management,Hospital Equipment Supply,Lab Equipment Supply,IT Hardware Supply
+Road Construction,40,55,30,55,55,55,55,45,10,45,0,0,10,10,10,0,10,0,0,0
+Road Widening,55,100,55,95,95,95,95,85,10,85,0,0,10,10,10,0,10,0,0,0
+Road Resurfacing,30,55,40,55,55,55,55,45,10,45,0,0,10,10,10,0,10,0,0,0
+Flyover Construction,55,95,55,100,95,95,95,85,10,85,0,0,10,10,10,0,10,0,0,0
+Bridge Construction,55,95,55,95,100,95,95,85,10,85,0,0,10,10,10,0,10,0,0,0
+Underground Drainage,55,95,55,95,95,100,95,85,10,85,0,0,10,10,10,0,10,0,0,0
+Storm Water Drain,55,95,55,95,95,95,100,85,10,85,0,0,10,10,10,0,10,0,0,0
+Water Supply Pipeline,45,85,45,85,85,85,85,95,0,85,0,0,0,0,0,0,0,0,0,0
+Sewage Treatment Plant,10,10,10,10,10,10,10,0,20,0,0,0,10,10,10,0,10,0,0,0
+Underground Cabling,45,85,45,85,85,85,85,85,0,95,0,0,0,0,0,0,0,0,0,0
+Street Lighting,0,0,0,0,0,0,0,0,0,0,10,0,0,0,0,0,0,0,0,0
+Solar Installation,0,0,0,0,0,0,0,0,0,0,0,10,0,0,0,0,0,0,0,0
+Building Construction,10,10,10,10,10,10,10,0,10,0,0,0,20,10,10,0,10,0,0,0
+School Building,10,10,10,10,10,10,10,0,10,0,0,0,10,20,10,0,10,0,0,0
+Hospital Building,10,10,10,10,10,10,10,0,10,0,0,0,10,10,20,0,10,0,0,0
+Park & Landscaping,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,10,0,0,0,0
+Solid Waste Management,10,10,10,10,10,10,10,0,10,0,0,0,10,10,10,0,20,0,0,0
+Hospital Equipment Supply,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+Lab Equipment Supply,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+IT Hardware Supply,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0

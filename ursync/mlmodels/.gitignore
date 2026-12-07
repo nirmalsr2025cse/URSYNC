@@ -39,4 +39,14 @@ wheels/
 
 # Environment variables & Logs
 .env
+.env.*
+!.env.example
+logs/
 *.log
+
+# Editor & OS files
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db

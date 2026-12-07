@@ -13,13 +13,13 @@ const ANNOUNCEMENTS = [
   {
     id: 2,
     subject: 'Mandatory Digital Signature Certificate (DSC) for all Tender Submissions',
-    content: 'All vendors and contractors are hereby informed that submission of tenders without a valid Class 3 Digital Signature Certificate (DSC) will not be accepted on the Tamil Nadu e-Procurement portal with effect from 01.08.2026.',
+    content: 'All vendors and contractors are hereby informed that submission of tenders without a valid Class 3 Digital Signature Certificate (DSC) will not be accepted on the URSYNC portal with effect from 01.08.2026.',
     date: '2026-05-15',
   },
   {
     id: 3,
     subject: 'New Tender Module Update — Version 3.2 Released',
-    content: 'The Tamil Nadu e-Tender portal has been upgraded to Version 3.2. This update includes improved document upload speed, better mobile compatibility, and enhanced security features. All users are requested to clear their browser cache before logging in.',
+    content: 'The URSYNC e-Tender Management System portal has been upgraded to Version 3.2. This update includes improved document upload speed, better mobile compatibility, and enhanced security features. All users are requested to clear their browser cache before logging in.',
     date: '2026-06-01',
   },
 ]

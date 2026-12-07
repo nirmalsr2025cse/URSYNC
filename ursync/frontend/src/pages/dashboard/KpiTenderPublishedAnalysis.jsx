@@ -86,7 +86,7 @@ export default function KpiTenderPublishedAnalysis({ fyFrom, fyTo }) {
   return (
     <div className="space-y-5">
       <div className="rounded-xl bg-tn-blue text-white px-4 py-2.5 text-sm font-semibold">
-        Key Performance Indicators in Tamil Nadu
+        Key Performance Indicators in URSYNC
       </div>
 
       <TabBar tabs={SUB_TABS} activeTab={activeSubTab} onChange={setActiveSubTab} />

@@ -131,7 +131,7 @@ export default function CancelledRetendered() {
             Cancelled / Retendered Tenders
           </h1>
           <p className="text-sm text-tn-muted mt-0.5">
-            Browse cancelled and retendered tenders across Tamil Nadu.
+            Browse cancelled and retendered tenders across URSYNC.
           </p>
         </div>
         <nav className="flex items-center gap-1.5 text-xs text-tn-muted">
