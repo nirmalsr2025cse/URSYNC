@@ -9,6 +9,13 @@
   body {
     @apply bg-tn-cream text-tn-navy font-sans;
   }
+  /* Uniform light-blue focus ring when clicking any button (except red-styled buttons) */
+  button:not([class*="bg-red-"]):not([class*="bg-[#F62440]"]):not([class*="bg-tn-sky"]):not([class*="bg-tn-danger"]):not([class*="bg-rose-"]):not([class*="border-red-"]):not([class*="text-red-"]):focus {
+    @apply outline-none ring-2 ring-[#2E7FD9] ring-offset-1;
+  }
+  button:is([class*="bg-red-"], [class*="bg-[#F62440]"], [class*="bg-tn-sky"], [class*="bg-tn-danger"], [class*="bg-rose-"], [class*="border-red-"], [class*="text-red-"]):focus {
+    @apply outline-none ring-2 ring-[#F62440] ring-offset-1;
+  }
 }
 
 @layer components {
@@ -16,18 +23,18 @@
     @apply bg-tn-blue text-white px-5 py-2.5 rounded-lg font-medium text-sm
            hover:bg-tn-navy transition-colors duration-200
            disabled:opacity-40 disabled:cursor-not-allowed
-           focus:outline-none focus:ring-2 focus:ring-tn-sky focus:ring-offset-2;
+           focus:outline-none focus:ring-2 focus:ring-[#2E7FD9] focus:ring-offset-2;
   }
   .btn-secondary {
     @apply bg-white text-tn-blue border border-tn-border px-5 py-2.5 rounded-lg
            font-medium text-sm hover:bg-tn-light transition-colors duration-200
            disabled:opacity-40 disabled:cursor-not-allowed
-           focus:outline-none focus:ring-2 focus:ring-tn-sky focus:ring-offset-2;
+           focus:outline-none focus:ring-2 focus:ring-[#2E7FD9] focus:ring-offset-2;
   }
   .input-base {
     @apply w-full border border-tn-border rounded-lg px-4 py-2.5 text-sm
            text-tn-navy bg-white placeholder-tn-muted
-           focus:outline-none focus:ring-2 focus:ring-tn-sky focus:border-transparent
+           focus:outline-none focus:ring-2 focus:ring-[#2E7FD9] focus:border-[#1A4A8C]
            transition-all duration-200;
   }
   .card {

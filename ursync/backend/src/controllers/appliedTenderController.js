@@ -158,6 +158,9 @@ function toApplicationCardShape(record, userId, applicationId) {
     pinCode: entry.formData?.pinCode || '',
     bidAmount: entry.formData?.bidAmount || '',
     declarationDate: entry.formData?.declarationDate || '',
+    isPaid: Boolean(entry.isPaid),
+    paymentId: entry.razorpayPaymentId || entry.paymentId || null,
+    paidAt: entry.paidAt || null,
     applicationStatus: entry.isPaid ? 'Paid' : 'Submitted',
     tenderStatus: record.tenderId?.status,
     // Tab this card belongs to, computed straight from the application
@@ -190,7 +193,7 @@ exports.listAppliedTenders = async (req, res) => {
       .filter((r) => r.tenderId)
       .map((r) => toApplicationCardShape(r, userId))
       .filter(Boolean)
-      .filter((r) => r.tabBucket === tab)
+      .filter((r) => r.isPaid && r.tabBucket === tab)
 
     res.json({ data: shaped })
   } catch (err) {

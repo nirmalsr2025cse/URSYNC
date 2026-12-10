@@ -199,8 +199,56 @@ async function notifyNotSelected(tender, entry) {
   }
 }
 
+/**
+ * Sent ONLY after payment of the ₹500 registration fee is verified/captured
+ * and the application is officially moved to `bidderlists` as Applied.
+ * Best-effort — does not throw.
+ */
+async function notifyPaymentConfirmed(tender, entry, fallbackUser) {
+  try {
+    const to = resolveApplicantEmail(entry, fallbackUser)
+    if (!to) {
+      console.warn('notifyPaymentConfirmed: no email resolved for applicant, skipping.')
+      return
+    }
+    const name = applicantDisplayName(entry, fallbackUser)
+    const amountRupees = ((Number(entry?.amountPaid) || 50000) / 100).toFixed(2)
+    const paymentId = entry?.razorpayPaymentId || entry?.paymentId || 'N/A'
+    const orderId = entry?.razorpayOrderId || entry?.razorpayQrId || 'N/A'
+    const paidAtStr = entry?.paidAt
+      ? new Date(entry.paidAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })
+      : new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })
+
+    await sendMail({
+      to,
+      subject: `Payment Confirmed & Application Submitted: ${tender?.tenderCode || tender?.title || 'Tender'}`,
+      html: `
+        <div style="font-family: Arial, sans-serif; color: #0A2240; max-width: 600px;">
+          <h2 style="color: #0A2240; margin-bottom: 8px;">Tender Application &amp; Payment Confirmed</h2>
+          <p>Dear ${name},</p>
+          <p>We have received your <strong>&#8377;${amountRupees} INR</strong> tender registration fee and your tender application is now officially <strong>Applied</strong>.</p>
+          <table style="border-collapse: collapse; width: 100%; margin: 16px 0; font-size: 13px;">
+            <tr><td style="padding: 6px 10px; border: 1px solid #FFE5BF;"><strong>Tender ID</strong></td><td style="padding: 6px 10px; border: 1px solid #FFE5BF;">${tender?.tenderCode || 'N/A'}</td></tr>
+            <tr><td style="padding: 6px 10px; border: 1px solid #FFE5BF;"><strong>Tender Title</strong></td><td style="padding: 6px 10px; border: 1px solid #FFE5BF;">${tender?.title || 'N/A'}</td></tr>
+            <tr><td style="padding: 6px 10px; border: 1px solid #FFE5BF;"><strong>Application ID</strong></td><td style="padding: 6px 10px; border: 1px solid #FFE5BF;">${entry?.applicationId || 'N/A'}</td></tr>
+            <tr><td style="padding: 6px 10px; border: 1px solid #FFE5BF;"><strong>Amount Paid</strong></td><td style="padding: 6px 10px; border: 1px solid #FFE5BF;">&#8377;${amountRupees} INR</td></tr>
+            <tr><td style="padding: 6px 10px; border: 1px solid #FFE5BF;"><strong>Payment ID</strong></td><td style="padding: 6px 10px; border: 1px solid #FFE5BF;">${paymentId}</td></tr>
+            <tr><td style="padding: 6px 10px; border: 1px solid #FFE5BF;"><strong>Order / QR ID</strong></td><td style="padding: 6px 10px; border: 1px solid #FFE5BF;">${orderId}</td></tr>
+            <tr><td style="padding: 6px 10px; border: 1px solid #FFE5BF;"><strong>Paid At (IST)</strong></td><td style="padding: 6px 10px; border: 1px solid #FFE5BF;">${paidAtStr}</td></tr>
+          </table>
+          <p>You can view or manage your submitted application from the <strong>Applied Tenders</strong> page.</p>
+          <p style="font-size: 12px; color: #6B7A8D;">URSYNC &mdash; e-Tender Management System</p>
+        </div>
+      `,
+    })
+  } catch (err) {
+    console.error('notifyPaymentConfirmed failed:', err)
+  }
+}
+
 module.exports = {
   notifyApplicationSubmitted,
+  notifyPaymentConfirmed,
   notifyDocumentApproved,
   notifyDocumentRejected,
   notifySelected,

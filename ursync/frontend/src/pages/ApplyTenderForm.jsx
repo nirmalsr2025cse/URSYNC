@@ -103,7 +103,7 @@ function Section({ title, icon, children }) {
 // ── Field Wrapper ─────────────────────────────────────────────────────────────
 function Field({ label, required, error, full, children }) {
   return (
-    <div className={full ? 'sm:col-span-2' : ''}>
+    <div data-field-error={error ? 'true' : undefined} className={full ? 'sm:col-span-2' : ''}>
       <label className="block text-xs font-semibold text-[#0A2240] mb-1.5">
         {label}{required && <span className="text-[#F62440] ml-0.5">*</span>}
       </label>
@@ -130,7 +130,7 @@ const iconProps = {
 
 // ── JPEG/PNG/PDF Upload box (supports camera capture on mobile/tablet) ───────
 // (Unchanged from the apply flow — reused as-is in edit mode.)
-function ImageUploadBox({ label, file, existingUrl, existingName, existingContentType, disabled, onChange, capture = 'environment' }) {
+function ImageUploadBox({ label, file, existingUrl, existingName, existingContentType, removed = false, disabled, onChange, capture = 'environment' }) {
   const inputRef = useRef(null)
   const [previewUrl, setPreviewUrl] = useState(null)
   const [fileError, setFileError] = useState('')
@@ -172,8 +172,9 @@ function ImageUploadBox({ label, file, existingUrl, existingName, existingConten
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  const hasStoredFile = Boolean(file || existingUrl)
-  const pdfSelected = isPdf(existingContentType, file)
+  const effectiveExistingUrl = removed ? null : existingUrl
+  const hasStoredFile = Boolean(file || effectiveExistingUrl)
+  const pdfSelected = isPdf(removed ? null : existingContentType, file)
 
   function handleFiles(fileList) {
     const picked = fileList && fileList[0]
@@ -221,13 +222,13 @@ function ImageUploadBox({ label, file, existingUrl, existingName, existingConten
       return
     }
 
-    if (!existingUrl) return
+    if (!effectiveExistingUrl) return
 
     setViewLoading(true)
     setFileError('')
     try {
       const token = localStorage.getItem('token')
-      const res = await fetch(`${API_BASE}${existingUrl}`, {
+      const res = await fetch(`${API_BASE}${effectiveExistingUrl}`, {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       })
       if (!res.ok) {
@@ -273,7 +274,7 @@ function ImageUploadBox({ label, file, existingUrl, existingName, existingConten
           <div className="flex items-center gap-3 px-3 py-2">
             {!pdfSelected && previewUrl ? (
               <img src={previewUrl} alt={label} className="w-12 h-12 object-cover rounded-lg border border-[#FFE5BF] flex-shrink-0" />
-            ) : !pdfSelected && !file && existingUrl && !existingContentType?.includes('pdf') ? (
+            ) : !pdfSelected && !file && effectiveExistingUrl && !existingContentType?.includes('pdf') ? (
               <div className="w-12 h-12 flex-shrink-0 rounded-lg border border-[#FFE5BF] bg-[#FFF2DB] flex items-center justify-center">
                 <svg className="w-5 h-5 text-[#1A4A8C]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
@@ -298,7 +299,7 @@ function ImageUploadBox({ label, file, existingUrl, existingName, existingConten
               </p>
             </div>
 
-            {(file || existingUrl) && (
+            {(file || effectiveExistingUrl) && (
               <button
                 type="button"
                 onClick={handleView}
@@ -418,8 +419,12 @@ export default function ApplyTenderForm() {
   const isClosed = isViewMode || (!isEditMode && tender ? isDeadlinePassed(tender.applicationDeadline) : false)
 
   const [saving,  setSaving]  = useState(false)
+  const [leavingAction, setLeavingAction] = useState(null) // 'save' | 'discard' | null
+  const [leaveModalOpen, setLeaveModalOpen] = useState(false)
   const [toast,   setToast]   = useState(null)
   const [errors,  setErrors]  = useState({})
+  const [termsModal, setTermsModal] = useState(null) // { applicationId }
+  const [paymentTermsAccepted, setPaymentTermsAccepted] = useState(false)
 
   // ── APPLY MODE: fetch the real tender from the backend by tenderCode ────
   useEffect(() => {
@@ -431,8 +436,22 @@ export default function ApplyTenderForm() {
     }
     setTenderLoading(true)
     setTenderError(null)
-    apiFetch('/apply-tenders/' + encodeURIComponent(tenderCode))
-      .then((res) => setTender(res.data || null))
+    Promise.all([
+      apiFetch('/apply-tenders/' + encodeURIComponent(tenderCode)),
+      apiFetch('/applied-tenders?tab=applied').catch(() => ({ data: [] })),
+    ])
+      .then(([res, appliedRes]) => {
+        const t = res.data || null
+        const appliedList = appliedRes?.data || []
+        const alreadyApplied = t && appliedList.some(
+          (a) => String(a._id) === String(t._id) || String(a.id) === String(t.tenderCode)
+        )
+        if (alreadyApplied) {
+          navigate('/apply-tenders', { replace: true })
+          return
+        }
+        setTender(t)
+      })
       .catch((err) => setTenderError(err.message || 'Failed to load tender.'))
       .finally(() => setTenderLoading(false))
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -560,24 +579,45 @@ export default function ApplyTenderForm() {
 
   // ── Uploaded files (JPEG, PNG, or PDF) ─────────────────────────────────────
   const [documentFiles, setDocumentFiles] = useState({})
+  const [removedDocLabels, setRemovedDocLabels] = useState([])
   const [signatureFile, setSignatureFile] = useState(null)
+  const [signatureRemoved, setSignatureRemoved] = useState(false)
 
   function setDocumentFile(label, file) {
     setDocumentFiles((prev) => ({ ...prev, [label]: file }))
+    if (file) {
+      setRemovedDocLabels((prev) => prev.filter((l) => l !== label))
+      setErrors((p) => (p[`doc:${label}`] ? { ...p, [`doc:${label}`]: '' } : p))
+    } else {
+      setRemovedDocLabels((prev) => (prev.includes(label) ? prev : [...prev, label]))
+    }
   }
 
-  // Once the tender arrives, populate the read-only Section 2 fields.
-  // In edit mode the saved formData (loaded above) already has these, but
-  // this keeps them in sync with the live tender doc (e.g. if department
-  // name changed) without clobbering anything the user is mid-editing.
-  //
-  // declarationDate is intentionally NOT merged with the previous value —
-  // it is always stamped to today's date, every time the tender loads.
+  function handleSignatureChange(file) {
+    setSignatureFile(file)
+    if (file) {
+      setSignatureRemoved(false)
+      setErrors((p) => (p.digitalSignature ? { ...p, digitalSignature: '' } : p))
+    } else {
+      setSignatureRemoved(true)
+    }
+  }
+
+  // Once the tender arrives, populate the read-only Section 2 fields (and userId if present in storage).
   useEffect(() => {
     if (!tender) return
+    let storedUserId = ''
+    try {
+      const rawUser = localStorage.getItem('user')
+      if (rawUser) {
+        const parsed = JSON.parse(rawUser)
+        storedUserId = parsed?._id || parsed?.id || parsed?.userId || ''
+      }
+    } catch {}
     setForm((p) => ({
       ...p,
-      tenderId:        p.tenderId || tender.id || tender.tenderCode || '',
+      userId:           p.userId || storedUserId || '',
+      tenderId:         p.tenderId || tender.id || tender.tenderCode || '',
       tenderName:       p.tenderName || tender.projectName || tender.title || '',
       department:       p.department || tender.department || '',
       tenderCategory:   p.tenderCategory || tender.category || '',
@@ -593,39 +633,143 @@ export default function ApplyTenderForm() {
     if (errors[key]) setErrors((p) => ({ ...p, [key]: '' }))
   }
 
-  // ── Validation ────────────────────────────────────────────────────────────
-  const REQUIRED = [
-    'applicantName', 'companyName', 'companyRegNo', 'gstNumber',
-    'panNumber', 'email', 'mobile', 'address', 'district', 'pinCode',
-    'bidAmount', 'declarationDate',
+  // ── Strict Validation (All fields + 7 docs + digital signature mandatory; only Additional Documents & Remarks optional)
+  const REQUIRED_DOCUMENTS = [
+    'PAN Card Upload',
+    'GST Certificate Upload',
+    'Registration Certificate',
+    'Experience Certificate',
+    'Financial Statement',
+    'Technical Proposal',
+    'Commercial Proposal',
   ]
+
+  function hasDocument(label) {
+    if (documentFiles[label]) return true
+    if (removedDocLabels.includes(label)) return false
+    return savedDocuments.some((d) => d.label === label && d.url)
+  }
+
+  function hasSignatureUpload() {
+    if (signatureFile) return true
+    if (signatureRemoved) return false
+    return Boolean(savedSignatureUrl)
+  }
 
   function validate() {
     const e = {}
-    REQUIRED.forEach((key) => {
-      if (!form[key] || !form[key].toString().trim()) e[key] = 'This field is required.'
+    const NAME_REGEX = /^[A-Za-z][A-Za-z .'-]{1,99}$/
+    const REG_NO_REGEX = /^[A-Za-z0-9/-]{6,25}$/
+    const GST_REGEX = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/
+    const PAN_REGEX = /^[A-Z]{5}[0-9]{4}[A-Z]$/
+    const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+    const MOBILE_REGEX = /^[6-9]\d{9}$/
+    const USER_ID_REGEX = /^[A-Za-z0-9._@-]{3,64}$/
+    const PIN_REGEX = /^[1-9][0-9]{5}$/
+
+    const val = (k) => (form[k] === null || form[k] === undefined ? '' : String(form[k]).trim())
+    const parseAmt = (k) => {
+      const cleaned = val(k).replace(/,/g, '')
+      if (!cleaned || !/^\d+(\.\d{1,2})?$/.test(cleaned)) return NaN
+      return parseFloat(cleaned)
+    }
+
+    if (!val('applicantName')) e.applicantName = 'Applicant name is required.'
+    else if (!NAME_REGEX.test(val('applicantName'))) e.applicantName = 'Enter a valid applicant name (letters, spaces, ., \', -).'
+
+    if (!val('fatherName')) e.fatherName = 'Father name is required.'
+    else if (!NAME_REGEX.test(val('fatherName'))) e.fatherName = 'Enter a valid father name (letters, spaces, ., \', -).'
+
+    if (!val('companyName')) e.companyName = 'Company name is required.'
+    else if (val('companyName').length < 2 || val('companyName').length > 150) e.companyName = 'Company name must be 2 to 150 characters.'
+
+    const regNo = val('companyRegNo').toUpperCase()
+    if (!regNo) e.companyRegNo = 'Company registration number is required.'
+    else if (!REG_NO_REGEX.test(regNo)) e.companyRegNo = 'Enter 6-25 alphanumeric characters (letters, digits, -, /).'
+
+    const gst = val('gstNumber').toUpperCase()
+    if (!gst) e.gstNumber = 'GST number is required.'
+    else if (!GST_REGEX.test(gst)) e.gstNumber = 'Enter a valid 15-character GSTIN (e.g. 33AABCU9603R1ZT).'
+
+    const pan = val('panNumber').toUpperCase()
+    if (!pan) e.panNumber = 'PAN number is required.'
+    else if (!PAN_REGEX.test(pan)) e.panNumber = 'Enter a valid 10-character PAN (e.g. ABCDE1234F).'
+
+    if (!val('email')) e.email = 'Email address is required.'
+    else if (!EMAIL_REGEX.test(val('email'))) e.email = 'Enter a valid email address.'
+
+    const mob = val('mobile').replace(/\s+/g, '')
+    if (!mob) e.mobile = 'Mobile number is required.'
+    else if (!MOBILE_REGEX.test(mob)) e.mobile = 'Enter a valid 10-digit Indian mobile number (starting 6-9).'
+
+    const altMob = val('alternateMobile').replace(/\s+/g, '')
+    if (!altMob) e.alternateMobile = 'Alternate mobile number is required.'
+    else if (!MOBILE_REGEX.test(altMob)) e.alternateMobile = 'Enter a valid 10-digit alternate mobile number (starting 6-9).'
+    else if (mob && altMob === mob) e.alternateMobile = 'Alternate mobile must differ from primary mobile.'
+
+    if (!val('userId')) e.userId = 'Portal User ID is required.'
+    else if (!USER_ID_REGEX.test(val('userId'))) e.userId = 'User ID must be 3-64 characters (letters, digits, ., _, @, -).'
+
+    if (!val('address')) e.address = 'Registered office address is required.'
+    else if (val('address').length < 10) e.address = 'Address must be at least 10 characters.'
+
+    if (!val('district')) e.district = 'District is required.'
+
+    const pin = val('pinCode').replace(/\s+/g, '')
+    if (!pin) e.pinCode = 'PIN code is required.'
+    else if (!PIN_REGEX.test(pin)) e.pinCode = 'Enter a valid 6-digit Indian PIN code.'
+
+    const bid = parseAmt('bidAmount')
+    if (!val('bidAmount')) e.bidAmount = 'Bid amount is required.'
+    else if (Number.isNaN(bid) || bid <= 0) e.bidAmount = 'Enter a valid positive bid amount.'
+
+    const emd = parseAmt('emdAmount')
+    if (!val('emdAmount')) e.emdAmount = 'EMD amount is required.'
+    else if (Number.isNaN(emd) || emd <= 0) e.emdAmount = 'Enter a valid positive EMD amount.'
+
+    const sec = parseAmt('securityDeposit')
+    if (!val('securityDeposit')) e.securityDeposit = 'Security deposit amount is required.'
+    else if (Number.isNaN(sec) || sec <= 0) e.securityDeposit = 'Enter a valid positive security deposit.'
+
+    const exp = val('experienceYears')
+    if (!exp) e.experienceYears = 'Experience (years) is required.'
+    else if (!/^\d+$/.test(exp) || Number(exp) < 0 || Number(exp) > 100) e.experienceYears = 'Enter whole years between 0 and 100.'
+
+    if (!val('prevGovtProjects')) e.prevGovtProjects = 'Previous government projects detail is required.'
+    else if (val('prevGovtProjects').length < 5) e.prevGovtProjects = 'Enter at least 5 characters.'
+
+    if (!val('technicalQual')) e.technicalQual = 'Technical qualification is required.'
+    else if (val('technicalQual').length < 5) e.technicalQual = 'Enter at least 5 characters.'
+
+    if (!val('financialCapacity')) e.financialCapacity = 'Financial capacity is required.'
+    else if (val('financialCapacity').length < 5) e.financialCapacity = 'Enter at least 5 characters.'
+
+    REQUIRED_DOCUMENTS.forEach((doc) => {
+      if (!hasDocument(doc)) {
+        e[`doc:${doc}`] = `${doc} is required.`
+      }
     })
-    if (form.email && !/\S+@\S+\.\S+/.test(form.email)) {
-      e.email = 'Enter a valid email address.'
+
+    if (!hasSignatureUpload()) {
+      e.digitalSignature = 'Digital Signature file upload is required.'
     }
-    if (form.mobile && !/^\d{10}$/.test(form.mobile.replace(/\s/g, ''))) {
-      e.mobile = 'Enter a valid 10-digit mobile number.'
+
+    if (!val('applicantSignature')) e.applicantSignature = 'Applicant signature name is required.'
+    else if (!NAME_REGEX.test(val('applicantSignature'))) e.applicantSignature = 'Enter a valid full name as signature.'
+
+    if (!val('declarationDate')) {
+      e.declarationDate = 'Declaration date is required.'
     }
-    if (form.bidAmount && parseFloat(form.bidAmount.toString().replace(/,/g, '')) <= 0) {
-      e.bidAmount = 'Bid amount must be greater than zero.'
-    }
+
     if (!isEditMode && !isViewMode && !form.acceptTerms) {
-      // Terms were already accepted at original submission time — edit
-      // and view modes don't re-ask for it.
       e.acceptTerms = 'You must accept the terms and conditions.'
     }
     return e
   }
 
-  // ── All required fields filled? (for enabling Next button, apply mode only)
-  const isFormComplete = REQUIRED.every((key) =>
-    form[key] && form[key].toString().trim() !== ''
-  ) && (isEditMode || isViewMode || form.acceptTerms)
+  // ── All mandatory fields + formats + uploads valid? (for enabling Next button, apply mode only)
+  const validationErrors = validate()
+  const isFormComplete = Object.keys(validationErrors).length === 0
 
   function showToast(msg, type = 'success') {
     setToast({ msg, type })
@@ -639,13 +783,20 @@ export default function ApplyTenderForm() {
   // declarationDate is re-stamped to today right before the payload is
   // built, so a save always records the current date even if the tab was
   // left open across a day boundary.
-  async function persistDraft() {
+  async function persistDraft(applicationStatus = 'Pending') {
     const token = localStorage.getItem('token')
     const idForDraft = tender._id
     const payloadForm = { ...form, declarationDate: todayLocalISODate() }
 
     const body = new FormData()
     body.append('formData', JSON.stringify(payloadForm))
+    body.append('applicationStatus', applicationStatus)
+    if (removedDocLabels.length) {
+      body.append('removedDocLabels', JSON.stringify(removedDocLabels))
+    }
+    if (signatureRemoved) {
+      body.append('signatureRemoved', 'true')
+    }
     Object.entries(documentFiles).forEach(([label, file]) => {
       if (file) body.append(label, file)
     })
@@ -667,7 +818,7 @@ export default function ApplyTenderForm() {
     return res.json()
   }
 
-  // ── APPLY MODE: finalize the draft into bidderlists ─────────────────────
+  // ── APPLY MODE: validate draft on backend (kept Pending until ₹500 paid)
   async function submitDraft() {
     const token = localStorage.getItem('token')
     const res = await fetch(
@@ -718,13 +869,15 @@ export default function ApplyTenderForm() {
     return res.json()
   }
 
-  // ── Save (both modes — behavior branches inside) ───────────────────────
+  // ── Save (both modes — Apply mode saves as Pending even partially so user can resume)
   async function handleSave() {
-    const e = validate()
-    if (Object.keys(e).length) {
-      setErrors(e)
-      showToast('Please fill all required fields.', 'error')
-      return
+    if (isEditMode) {
+      const e = validate()
+      if (Object.keys(e).length) {
+        setErrors(e)
+        showToast('Please fill and validate all mandatory fields.', 'error')
+        return
+      }
     }
     setSaving(true)
     try {
@@ -733,8 +886,8 @@ export default function ApplyTenderForm() {
         showToast('Application updated successfully!')
         setTimeout(() => navigate(cancelPath, { replace: true }), 1000)
       } else {
-        await persistDraft()
-        showToast('Application Saved Successfully!')
+        await persistDraft('Pending')
+        showToast('Entered details saved as Pending!')
 
         if (tender?._id) {
           apiFetch('/temp-applications/' + encodeURIComponent(tender._id))
@@ -744,13 +897,14 @@ export default function ApplyTenderForm() {
                 setSavedSignatureUrl(res.data.signatureUrl || null)
                 setSavedSignatureContentType(res.data.signatureContentType || null)
                 setDocumentFiles({})
+                setRemovedDocLabels([])
                 setSignatureFile(null)
+                setSignatureRemoved(false)
               }
             })
             .catch(() => {})
         }
       }
-      // Reflect the freshly-stamped date in the UI immediately after save.
       setForm((p) => ({ ...p, declarationDate: todayLocalISODate() }))
     } catch (err) {
       showToast(err.message || 'Failed to save application.', 'error')
@@ -759,26 +913,98 @@ export default function ApplyTenderForm() {
     }
   }
 
-  // ── Next (APPLY MODE only) → save draft, finalize into bidderlists, then
-  // go back to the Apply Tenders list.
+  // ── Next (APPLY MODE only) → validate all mandatory fields & uploads, save Pending draft,
+  // then show Terms & Conditions + ₹500 Fee modal. (Moved to Applied ONLY after payment!)
   async function handleNext() {
     const e = validate()
     if (Object.keys(e).length) {
       setErrors(e)
-      showToast('Please fill all required fields before proceeding.', 'error')
+      showToast('Please fill and validate all highlighted fields and required documents below.', 'error')
+      requestAnimationFrame(() => {
+        const firstErr = document.querySelector('[data-field-error="true"]')
+        if (firstErr) firstErr.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      })
       return
     }
     setSaving(true)
     try {
-      await persistDraft()
-      await submitDraft()
+      await persistDraft('Pending')
+      const submitRes = await submitDraft()
       sessionStorage.removeItem('lastTenderCode')
-      showToast('Application submitted successfully!')
-      navigate('/apply-tenders', { replace: true })
+      setPaymentTermsAccepted(false)
+      setTermsModal({
+        applicationId: submitRes?.data?.applicationId || null,
+      })
+      showToast('Details validated! Review terms to pay ₹500 and apply.')
     } catch (err) {
-      showToast(err.message || 'Failed to submit application.', 'error')
+      showToast(err.message || 'Failed to prepare application for payment.', 'error')
     } finally {
       setSaving(false)
+    }
+  }
+
+  function handleProceedToPayment() {
+    if (!paymentTermsAccepted || !tender?._id) return
+    setTermsModal(null)
+    navigate('/apply-tenders/payment/' + encodeURIComponent(tender._id), {
+      state: {
+        fromPath: '/apply-tenders',
+        tenderCode: tender.tenderCode || tender.id,
+        applicationId: termsModal?.applicationId || null,
+      },
+    })
+  }
+
+  async function handlePayLater() {
+    if (tender?._id) {
+      try {
+        await apiFetch('/temp-applications/' + encodeURIComponent(tender._id) + '/pay-later', {
+          method: 'POST',
+        })
+      } catch {
+        // draft is already saved as Pending
+      }
+    }
+    setTermsModal(null)
+    navigate('/apply-tenders', { replace: true })
+  }
+
+  function handleCancelOrBack() {
+    if (isEditMode || isViewMode || isClosed) {
+      navigate(cancelPath)
+      return
+    }
+    setLeaveModalOpen(true)
+  }
+
+  async function handleLeaveSaveDetails() {
+    if (!tender?._id || leavingAction) return
+    setLeavingAction('save')
+    try {
+      await persistDraft('Pending')
+      setLeaveModalOpen(false)
+      navigate(cancelPath, { replace: true })
+    } catch (err) {
+      showToast(err.message || 'Could not save entered details.', 'error')
+    } finally {
+      setLeavingAction(null)
+    }
+  }
+
+  async function handleLeaveDiscard() {
+    if (!tender?._id || leavingAction) return
+    setLeavingAction('discard')
+    try {
+      await apiFetch('/temp-applications/' + encodeURIComponent(tender._id), {
+        method: 'DELETE',
+      })
+      sessionStorage.removeItem('lastTenderCode')
+      setLeaveModalOpen(false)
+      navigate(cancelPath, { replace: true })
+    } catch (err) {
+      showToast(err.message || 'Could not discard details.', 'error')
+    } finally {
+      setLeavingAction(null)
     }
   }
 
@@ -840,7 +1066,7 @@ export default function ApplyTenderForm() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-[#FFE5BF]">
         <div className="flex items-center gap-3">
           <button
-            onClick={() => navigate(backButtonPath)}
+            onClick={handleCancelOrBack}
             className="w-8 h-8 flex items-center justify-center rounded-lg border border-[#FFE5BF] bg-white text-[#6B7A8D] hover:bg-[#FFF2DB] transition-colors"
           >
             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -905,10 +1131,10 @@ export default function ApplyTenderForm() {
                  readOnly={isClosed} placeholder="Full name"
                  className={inputCls('applicantName')} />
         </Field>
-        <Field label="Father Name">
+        <Field label="Father Name" required error={errors.fatherName}>
           <input value={form.fatherName} onChange={(e) => set('fatherName', e.target.value)}
                  readOnly={isClosed} placeholder="Father's full name"
-                 className={inputCls('')} />
+                 className={inputCls('fatherName')} />
         </Field>
         <Field label="Company Name" required error={errors.companyName}>
           <input value={form.companyName} onChange={(e) => set('companyName', e.target.value)}
@@ -916,18 +1142,18 @@ export default function ApplyTenderForm() {
                  className={inputCls('companyName')} />
         </Field>
         <Field label="Company Registration No." required error={errors.companyRegNo}>
-          <input value={form.companyRegNo} onChange={(e) => set('companyRegNo', e.target.value)}
+          <input value={form.companyRegNo} onChange={(e) => set('companyRegNo', e.target.value.toUpperCase())}
                  readOnly={isClosed} placeholder="e.g. U12345TN2020PTC123456"
                  className={inputCls('companyRegNo')} />
         </Field>
         <Field label="GST Number" required error={errors.gstNumber}>
-          <input value={form.gstNumber} onChange={(e) => set('gstNumber', e.target.value)}
-                 readOnly={isClosed} placeholder="e.g. 33AABCU9603R1ZT"
+          <input value={form.gstNumber} onChange={(e) => set('gstNumber', e.target.value.toUpperCase())}
+                 maxLength={15} readOnly={isClosed} placeholder="e.g. 33AABCU9603R1ZT"
                  className={inputCls('gstNumber')} />
         </Field>
         <Field label="PAN Number" required error={errors.panNumber}>
-          <input value={form.panNumber} onChange={(e) => set('panNumber', e.target.value)}
-                 readOnly={isClosed} placeholder="e.g. ABCDE1234F"
+          <input value={form.panNumber} onChange={(e) => set('panNumber', e.target.value.toUpperCase())}
+                 maxLength={10} readOnly={isClosed} placeholder="e.g. ABCDE1234F"
                  className={inputCls('panNumber')} />
         </Field>
         <Field label="Email" required error={errors.email}>
@@ -937,18 +1163,18 @@ export default function ApplyTenderForm() {
         </Field>
         <Field label="Mobile Number" required error={errors.mobile}>
           <input value={form.mobile} onChange={(e) => set('mobile', e.target.value)}
-                 readOnly={isClosed} placeholder="10-digit mobile number"
+                 maxLength={10} readOnly={isClosed} placeholder="10-digit mobile number"
                  className={inputCls('mobile')} />
         </Field>
-        <Field label="Alternate Mobile">
+        <Field label="Alternate Mobile" required error={errors.alternateMobile}>
           <input value={form.alternateMobile} onChange={(e) => set('alternateMobile', e.target.value)}
-                 readOnly={isClosed} placeholder="Alternate contact number"
-                 className={inputCls('')} />
+                 maxLength={10} readOnly={isClosed} placeholder="Different 10-digit mobile number"
+                 className={inputCls('alternateMobile')} />
         </Field>
-        <Field label="User ID">
+        <Field label="User ID" required error={errors.userId}>
           <input value={form.userId} onChange={(e) => set('userId', e.target.value)}
                  readOnly={isClosed} placeholder="Portal user ID"
-                 className={inputCls('')} />
+                 className={inputCls('userId')} />
         </Field>
         <Field label="Address" required error={errors.address} full>
           <textarea value={form.address} onChange={(e) => set('address', e.target.value)}
@@ -1012,45 +1238,45 @@ export default function ApplyTenderForm() {
                    className={inputCls('bidAmount') + ' pl-8'} />
           </div>
         </Field>
-        <Field label="EMD Amount (₹)">
+        <Field label="EMD Amount (₹)" required error={errors.emdAmount}>
           <div className="relative">
             <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm font-bold text-[#0A2240]">₹</span>
             <input value={form.emdAmount} onChange={(e) => set('emdAmount', e.target.value)}
                    readOnly={isClosed} placeholder="Earnest money deposit"
-                   className={inputCls('') + ' pl-8'} />
+                   className={inputCls('emdAmount') + ' pl-8'} />
           </div>
         </Field>
-        <Field label="Security Deposit (₹)">
+        <Field label="Security Deposit (₹)" required error={errors.securityDeposit}>
           <div className="relative">
             <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm font-bold text-[#0A2240]">₹</span>
             <input value={form.securityDeposit} onChange={(e) => set('securityDeposit', e.target.value)}
                    readOnly={isClosed} placeholder="Security deposit amount"
-                   className={inputCls('') + ' pl-8'} />
+                   className={inputCls('securityDeposit') + ' pl-8'} />
           </div>
         </Field>
-        <Field label="Experience (Years)">
-          <input type="number" min={0} value={form.experienceYears}
+        <Field label="Experience (Years)" required error={errors.experienceYears}>
+          <input type="number" min={0} max={100} value={form.experienceYears}
                  onChange={(e) => set('experienceYears', e.target.value)}
                  readOnly={isClosed} placeholder="Years of relevant experience"
-                 className={inputCls('')} />
+                 className={inputCls('experienceYears')} />
         </Field>
-        <Field label="Previous Govt Projects" full>
+        <Field label="Previous Govt Projects" required error={errors.prevGovtProjects} full>
           <textarea value={form.prevGovtProjects} onChange={(e) => set('prevGovtProjects', e.target.value)}
                     readOnly={isClosed} rows={3}
                     placeholder="List previous government projects with values..."
-                    className={inputCls('') + ' resize-none'} />
+                    className={inputCls('prevGovtProjects') + ' resize-none'} />
         </Field>
-        <Field label="Technical Qualification" full>
+        <Field label="Technical Qualification" required error={errors.technicalQual} full>
           <textarea value={form.technicalQual} onChange={(e) => set('technicalQual', e.target.value)}
                     readOnly={isClosed} rows={3}
                     placeholder="Describe technical qualifications and certifications..."
-                    className={inputCls('') + ' resize-none'} />
+                    className={inputCls('technicalQual') + ' resize-none'} />
         </Field>
-        <Field label="Financial Capacity" full>
+        <Field label="Financial Capacity" required error={errors.financialCapacity} full>
           <textarea value={form.financialCapacity} onChange={(e) => set('financialCapacity', e.target.value)}
                     readOnly={isClosed} rows={3}
                     placeholder="Describe financial capacity and turnover..."
-                    className={inputCls('') + ' resize-none'} />
+                    className={inputCls('financialCapacity') + ' resize-none'} />
         </Field>
       </Section>
 
@@ -1072,14 +1298,21 @@ export default function ApplyTenderForm() {
           'Additional Documents',
         ].map((doc) => {
           const saved = savedDocuments.find((d) => d.label === doc)
+          const isOptional = doc === 'Additional Documents'
           return (
-            <Field key={doc} label={doc}>
+            <Field
+              key={doc}
+              label={isOptional ? `${doc} (Optional)` : doc}
+              required={!isOptional}
+              error={errors[`doc:${doc}`]}
+            >
               <ImageUploadBox
                 label={doc}
                 file={documentFiles[doc] || null}
                 existingUrl={saved?.url}
                 existingName={saved?.originalName}
                 existingContentType={saved?.contentType}
+                removed={removedDocLabels.includes(doc)}
                 onChange={(file) => setDocumentFile(doc, file)}
                 disabled={isClosed}
               />
@@ -1112,26 +1345,24 @@ export default function ApplyTenderForm() {
                 I accept all terms and conditions of this tender application and agree to abide by the rules.
               </span>
             </label>
-            {errors.acceptTerms && (
-              <p className="text-[10px] text-[#F62440] mt-1">{errors.acceptTerms}</p>
-            )}
           </Field>
         )}
-        <Field label="Digital Signature">
+        <Field label="Digital Signature" required error={errors.digitalSignature}>
           <ImageUploadBox
             label="Digital Signature"
             file={signatureFile}
             existingUrl={savedSignatureUrl}
             existingContentType={savedSignatureContentType}
-            onChange={setSignatureFile}
+            removed={signatureRemoved}
+            onChange={handleSignatureChange}
             disabled={isClosed}
             capture="user"
           />
         </Field>
-        <Field label="Applicant Signature">
+        <Field label="Applicant Signature" required error={errors.applicantSignature}>
           <input value={form.applicantSignature} onChange={(e) => set('applicantSignature', e.target.value)}
                  readOnly={isClosed} placeholder="Full name as signature"
-                 className={inputCls('')} />
+                 className={inputCls('applicantSignature')} />
         </Field>
         {/*
           Date is always locked to today: readOnly + disabled in every
@@ -1149,7 +1380,7 @@ export default function ApplyTenderForm() {
             className={inputCls('declarationDate', true)}
           />
         </Field>
-        <Field label="Remarks" full>
+        <Field label="Remarks (Optional)" full>
           <textarea value={form.remarks} onChange={(e) => set('remarks', e.target.value)}
                     readOnly={isClosed} rows={3}
                     placeholder="Any additional remarks or notes..."
@@ -1166,8 +1397,7 @@ export default function ApplyTenderForm() {
           <div className="flex items-center gap-2">
             {!isEditMode && !isViewMode && !isFormComplete && !isClosed && (
               <p className="text-xs text-[#6B7A8D]">
-                Fill all required fields to enable{' '}
-                <span className="font-semibold text-[#F62440]">Next</span>.
+                Click <span className="font-semibold text-[#F62440]">Next</span> after filling all mandatory fields and uploads.
               </p>
             )}
             {!isEditMode && !isViewMode && isFormComplete && !isClosed && (
@@ -1175,7 +1405,7 @@ export default function ApplyTenderForm() {
                 <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
                 </svg>
-                All required fields filled. Ready to proceed.
+                All mandatory fields validated. Ready to proceed.
               </p>
             )}
             {isEditMode && (
@@ -1195,7 +1425,8 @@ export default function ApplyTenderForm() {
 
             {/* Cancel */}
             <button
-              onClick={() => navigate(cancelPath)}
+              type="button"
+              onClick={handleCancelOrBack}
               className="px-5 py-2 rounded-xl text-sm font-semibold border border-[#FFE5BF] text-[#0A2240] bg-white hover:bg-[#FFF2DB] transition-colors"
             >
               Cancel
@@ -1220,18 +1451,18 @@ export default function ApplyTenderForm() {
               </button>
             )}
 
-            {/* Next → only in APPLY MODE. Submits into bidderlists, then back
-                to /apply-tenders. Never shown in edit or view mode. */}
+            {/* Next → enabled whenever form is open & not saving; validates on click and shows inline errors below each field */}
             {!isEditMode && !isViewMode && (
               <button
+                type="button"
                 onClick={handleNext}
-                disabled={!isFormComplete || isClosed || saving}
-                title={!isFormComplete ? 'Fill all required fields to continue' : 'Submit application'}
+                disabled={isClosed || saving}
+                title={isClosed ? 'Application window is closed' : 'Validate & proceed to payment'}
                 className={[
-                  'flex-1 sm:flex-initial flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl text-sm font-semibold transition-all',
-                  !isFormComplete || isClosed
+                  'btn-danger flex-1 sm:flex-initial flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl text-sm font-semibold transition-all',
+                  isClosed
                     ? 'bg-gray-100 text-gray-400 border border-gray-200 cursor-not-allowed opacity-60'
-                    : 'bg-[#F62440] text-white hover:bg-red-600',
+                    : 'bg-[#F62440] text-white hover:bg-red-600 disabled:opacity-50',
                 ].join(' ')}
               >
                 {saving ? (
@@ -1255,6 +1486,158 @@ export default function ApplyTenderForm() {
           </div>
         </div>
       </div>
+
+      {/* ── Terms & Conditions + ₹500 Registration Fee Modal ───────────── */}
+      {termsModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-[1px] animate-fade-in">
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg border border-[#FFE5BF] overflow-hidden">
+            {/* Header */}
+            <div className="px-6 py-4 bg-[#0A2240] text-white flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-lg bg-white/10 flex items-center justify-center flex-shrink-0">
+                  <svg className="w-4 h-4 text-[#FFE5BF]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
+                          d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+                  </svg>
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold leading-tight">Complete ₹500 Registration Fee to Apply</h3>
+                  <p className="text-[11px] text-white/75">Review Terms &amp; Conditions to pay via Razorpay or save as Pending</p>
+                </div>
+              </div>
+            </div>
+
+            <div className="p-6 space-y-4">
+              {/* Summary Card */}
+              <div className="bg-[#FFFAF3] border border-[#FFE5BF] rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-[11px] font-semibold text-[#6B7A8D] uppercase tracking-wider">
+                    {tender?.tenderCode || tender?.id}
+                  </p>
+                  <p className="text-sm font-bold text-[#0A2240] truncate">
+                    {tender?.projectName || tender?.title}
+                  </p>
+                  {termsModal.applicationId && (
+                    <p className="text-[11px] text-[#1A4A8C] font-mono mt-0.5">
+                      Application ID: {termsModal.applicationId}
+                    </p>
+                  )}
+                </div>
+                <div className="text-left sm:text-right flex-shrink-0 bg-white border border-[#FFE5BF] rounded-xl px-3.5 py-2">
+                  <p className="text-[10px] font-semibold text-[#6B7A8D] uppercase">Application Fee</p>
+                  <p className="text-lg font-extrabold text-[#0A2240]">₹500</p>
+                </div>
+              </div>
+
+              {/* Terms & Conditions Box */}
+              <div className="border border-[#FFE5BF] rounded-xl bg-slate-50/70 p-4 max-h-48 overflow-y-auto space-y-2 text-xs text-[#0A2240] leading-relaxed">
+                <p className="font-bold text-[#0A2240]">Terms &amp; Conditions for Tender Registration Payment</p>
+                <ol className="list-decimal pl-4 space-y-1.5 text-[11.5px] text-slate-700">
+                  <li>
+                    <strong>Applied Only After Payment:</strong> Your tender details for <span className="font-mono font-semibold">{tender?.tenderCode || tender?.id}</span> are currently held as <strong>Pending</strong>. Your application becomes officially <strong>Applied</strong> only after the ₹500 fee payment succeeds.
+                  </li>
+                  <li>
+                    <strong>Pay Later Option:</strong> Clicking <strong>Pay Later</strong> stores your entered details and keeps the tender visible under <strong>Open Tenders</strong> with <strong>Pending</strong> status until you finish payment (before the deadline).
+                  </li>
+                  <li>
+                    <strong>Fixed Fee (₹500):</strong> A mandatory, non-refundable Tender Application &amp; Processing Fee of <strong>₹500.00 (INR)</strong> is required to complete submission.
+                  </li>
+                  <li>
+                    <strong>Secure Gateway Processing:</strong> Payments are processed exclusively via Razorpay Checkout (UPI / QR / Cards / NetBanking) with HMAC-SHA256 verification and webhook reconciliation.
+                  </li>
+                  <li>
+                    <strong>Post-Payment Redirection &amp; Email Confirmation:</strong> Upon successful payment verification, a confirmation email will be sent to your entered email address, and you will be redirected cleanly to Apply Tenders with browser history cleared.
+                  </li>
+                </ol>
+              </div>
+
+              {/* Acceptance Checkbox */}
+              <label className="flex items-start gap-2.5 p-3 rounded-xl border border-[#FFE5BF] bg-[#FFF2DB]/40 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={paymentTermsAccepted}
+                  onChange={(e) => setPaymentTermsAccepted(e.target.checked)}
+                  className="mt-0.5 w-4 h-4 accent-[#0A2240] flex-shrink-0"
+                />
+                <span className="text-xs font-medium text-[#0A2240] leading-snug">
+                  I have read and accept the Payment Terms &amp; Conditions and agree to pay the <strong>₹500</strong> tender application fee via Razorpay.
+                </span>
+              </label>
+
+              {/* Actions */}
+              <div className="flex items-center justify-end gap-3 pt-2 border-t border-[#FFE5BF]">
+                <button
+                  type="button"
+                  onClick={handlePayLater}
+                  className="px-4 py-2.5 rounded-xl text-xs font-semibold border border-[#FFE5BF] text-[#0A2240] bg-white hover:bg-[#FFF2DB] transition-colors"
+                >
+                  Pay Later
+                </button>
+                <button
+                  type="button"
+                  onClick={handleProceedToPayment}
+                  disabled={!paymentTermsAccepted}
+                  className="flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl text-xs font-bold bg-[#1A4A8C] text-white hover:bg-[#0A2240] transition-colors disabled:opacity-40 disabled:cursor-not-allowed shadow-sm"
+                >
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
+                          d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z" />
+                  </svg>
+                  Pay ₹500
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── Leave / Cancel Confirmation Modal: Save Details vs Don't Save ── */}
+      {leaveModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-[1px] animate-fade-in">
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md border border-[#FFE5BF] overflow-hidden">
+            <div className="px-6 py-4 bg-[#0A2240] text-white">
+              <h3 className="text-sm font-bold">Leave Tender Application Form?</h3>
+              <p className="text-[11px] text-white/75 mt-0.5">
+                Choose whether to keep your entered details as Pending or discard them.
+              </p>
+            </div>
+            <div className="p-6 space-y-4">
+              <p className="text-xs text-[#6B7A8D] leading-relaxed">
+                If you choose <strong className="text-[#0A2240]">Save Details</strong>, this tender will stay in your{' '}
+                <strong className="text-[#0A2240]">Open</strong> list with <strong className="text-amber-700">Pending</strong>{' '}
+                status and prefill your details next time. Selecting <strong className="text-[#F62440]">Don&apos;t Save</strong>{' '}
+                clears all saved progress and leaves the form blank like other open tenders.
+              </p>
+              <div className="flex flex-wrap items-center justify-end gap-2.5 pt-2 border-t border-[#FFE5BF]">
+                <button
+                  type="button"
+                  onClick={() => setLeaveModalOpen(false)}
+                  disabled={Boolean(leavingAction)}
+                  className="px-4 py-2 rounded-xl text-xs font-semibold border border-[#FFE5BF] text-[#0A2240] bg-white hover:bg-[#FFF2DB] transition-colors disabled:opacity-50"
+                >
+                  Continue Editing
+                </button>
+                <button
+                  type="button"
+                  onClick={handleLeaveDiscard}
+                  disabled={Boolean(leavingAction)}
+                  className="btn-danger px-4 py-2 rounded-xl text-xs font-semibold bg-[#F62440] text-white hover:bg-red-600 transition-colors disabled:opacity-50"
+                >
+                  {leavingAction === 'discard' ? 'Discarding...' : "Don't Save"}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleLeaveSaveDetails}
+                  disabled={Boolean(leavingAction)}
+                  className="px-4 py-2 rounded-xl text-xs font-bold bg-[#1A4A8C] text-white hover:bg-[#0A2240] transition-colors disabled:opacity-50"
+                >
+                  {leavingAction === 'save' ? 'Saving...' : 'Save Details'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

@@ -35,7 +35,14 @@ app.use(
   '/api/payments/webhook',
   express.raw({ type: 'application/json' }),
   (req, res, next) => {
-    req.rawBody = req.body // Buffer, needed for signature verification
+    req.rawBody = req.body // Buffer, needed for HMAC-SHA256 signature verification
+    if (Buffer.isBuffer(req.body)) {
+      try {
+        req.body = JSON.parse(req.rawBody.toString('utf8'))
+      } catch {
+        req.body = {}
+      }
+    }
     next()
   }
 )

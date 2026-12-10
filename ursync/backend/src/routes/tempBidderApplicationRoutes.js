@@ -10,6 +10,8 @@ const {
   getFile,
   markPaid,
   submitApplication,
+  markPayLater,
+  discardApplication,
 } = require('../controllers/tempBidderApplicationController')
 
 // ── In-memory storage ────────────────────────────────────────────────────
@@ -61,6 +63,12 @@ router.post(
 // removes it from tempbidderapplications, so the tender then disappears
 // from that user's Apply Tenders list.
 router.post('/:tenderId/submit', authMiddleware, submitApplication)
+
+// Mark a saved draft explicitly as Pending (Pay Later clicked).
+router.post('/:tenderId/pay-later', authMiddleware, markPayLater)
+
+// Discard an unpaid pending draft + its temporary GridFS files ("Don't Save").
+router.delete('/:tenderId', authMiddleware, discardApplication)
 
 // Optional follow-up step if/when a payment flow is wired up — updates the
 // existing bidderlists row created by /submit rather than creating a new one.

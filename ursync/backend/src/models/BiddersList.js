@@ -54,6 +54,19 @@ const applicationEntrySchema = new Schema(
     isPaid: { type: Boolean, default: false },
     paymentId: { type: String, default: null },
     paidAt: { type: Date, default: null },
+    razorpayOrderId: { type: String, default: null },
+    razorpayPaymentId: { type: String, default: null },
+    razorpaySignature: { type: String, default: null },
+    paymentMethod: { type: String, default: null },
+    amountPaid: { type: Number, default: 0 }, // in paise (e.g. 50000 for ₹500)
+    currency: { type: String, default: 'INR' },
+    paymentStatus: {
+      type: String,
+      enum: ['Pending', 'OrderCreated', 'Paid', 'Failed', 'Mismatch'],
+      default: 'Pending',
+    },
+    paymentVerifiedAt: { type: Date, default: null },
+    paymentRecordId: { type: Schema.Types.ObjectId, ref: 'Payment', default: null },
     applicationDate: { type: String },
     applicationTime: { type: Date },
     applicationSubmissionDateTime: { type: Date, default: Date.now },
@@ -89,5 +102,13 @@ const biddersListSchema = new Schema(
 
 biddersListSchema.index({ tenderId: 1 })
 biddersListSchema.index({ 'applications.userId': 1 })
+biddersListSchema.index({ 'applications.razorpayOrderId': 1 })
+biddersListSchema.index(
+  { 'applications.razorpayPaymentId': 1 },
+  {
+    unique: true,
+    partialFilterExpression: { 'applications.razorpayPaymentId': { $type: 'string' } },
+  }
+)
 
 module.exports = mongoose.model('BiddersList', biddersListSchema, 'bidderlists')

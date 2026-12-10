@@ -69,6 +69,13 @@ const applicationEntrySchema = new Schema(
     isPaid: { type: Boolean, default: false },
     paymentId: { type: String, default: null },
 
+    // Track whether this user's draft is Pending in their Open tabbar (per-user only)
+    applicationStatus: {
+      type: String,
+      enum: ['Saved', 'Pending'],
+      default: 'Pending',
+    },
+
     applicationDate: { type: String }, // yyyy-mm-dd, for display
     applicationTime: { type: Date, default: Date.now }, // used for 48h cleanup window
     applicationSubmissionDateTime: { type: Date, default: null }, // set on Next → payment step

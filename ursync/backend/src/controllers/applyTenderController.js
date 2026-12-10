@@ -27,6 +27,7 @@
 const Tender = require('../models/Tender')
 const User = require('../models/User')
 const BiddersList = require('../models/BiddersList')
+const TempBidderApplication = require('../models/TempBidderApplication')
 const formatCurrency = require('../utils/formatCurrency')
 
 const APPLICATION_STATES = ['Open', 'Upcoming']
@@ -152,15 +153,35 @@ async function listApplyTenders(req, res) {
     // passed, regardless of what `application` currently says.
     stages.push(excludeExpiredApplicationStage())
 
-    // Once this user has submitted an application for a tender (a
-    // bidderlists entry exists for tenderId+this user), that tender should
-    // no longer show up in THEIR Apply Tenders list — it's what
-    // ApplyTenderForm.jsx's "Next" button finalizes into bidderlists.
-    // Other users still see the tender normally.
-    const appliedTenderIds = await BiddersList.find({ 'applications.userId': me._id }).distinct('tenderId')
+    // Only paid applications count as Applied (removed from Apply Tenders list).
+    // Saved / Pay Later applications stay in the Open tabbar with status "Pending".
+    const appliedTenderIds = await BiddersList.find({
+      applications: { $elemMatch: { userId: me._id, isPaid: true } },
+    }).distinct('tenderId')
     if (appliedTenderIds.length) {
       stages.push({ $match: { _id: { $nin: appliedTenderIds } } })
     }
+
+    const [tempDraftDocs, legacyUnpaidDocs] = await Promise.all([
+      TempBidderApplication.find(
+        { 'applications.userId': me._id },
+        { tenderId: 1, 'applications.$': 1 }
+      ).lean(),
+      BiddersList.find(
+        { applications: { $elemMatch: { userId: me._id, isPaid: { $ne: true } } } },
+        { tenderId: 1, 'applications.$': 1 }
+      ).lean(),
+    ])
+
+    const pendingTenderIds = new Set()
+    tempDraftDocs.forEach((d) => {
+      if (d?.tenderId && d?.applications?.length) pendingTenderIds.add(String(d.tenderId))
+    })
+    legacyUnpaidDocs.forEach((d) => {
+      if (d?.tenderId && d?.applications?.some((a) => String(a.userId) === String(me._id) && !a.isPaid)) {
+        pendingTenderIds.add(String(d.tenderId))
+      }
+    })
 
     if (category && category !== 'All') {
       stages.push({ $match: { 'categoryDoc.name': category } })
@@ -189,7 +210,10 @@ async function listApplyTenders(req, res) {
     stages.push({ $sort: { applicationDeadline: 1, closingDate: 1 } })
 
     const tenders = await Tender.aggregate(stages)
-    const data = tenders.map(toApplyCardShape)
+    const data = tenders.map((t) => ({
+      ...toApplyCardShape(t),
+      applicationStatus: pendingTenderIds.has(String(t._id)) ? 'Pending' : 'Not Applied',
+    }))
 
     return res.status(200).json({ success: true, count: data.length, data })
   } catch (err) {

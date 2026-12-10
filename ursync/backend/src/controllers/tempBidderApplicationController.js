@@ -4,28 +4,54 @@ const TempBidderApplication = require('../models/TempBidderApplication')
 const Tender = require('../models/Tender')
 const BiddersList = require('../models/BiddersList')
 const { getBucket, uploadBufferToGridFS, deleteGridFSFileSafe } = require('../config/gridfs')
-const { notifyApplicationSubmitted } = require('../services/applicantNotificationService')
+const { notifyPaymentConfirmed } = require('../services/applicantNotificationService')
+const { validateApplicationEntry } = require('../utils/applicationValidation')
 
 const ALLOWED_MIME_TYPES = ['image/jpeg', 'image/jpg', 'image/png', 'application/pdf']
 
-// ── Save (create-or-update) the current user's in-progress application ────
-// IMPORTANT: files are written to GridFS ONLY inside this handler — i.e.
-// only when the user actually clicks "Save" (or "Next", which also calls
-// this same persist flow). Nothing is uploaded to MongoDB on page load or
-// while the user is just typing/picking files client-side; the browser
-// holds those in memory until this endpoint is hit.
-//
-// Expects multipart/form-data:
-//   - field "formData": JSON string of the text fields
-//   - files: one per document label (field name = the label) + "signature"
+function checkTenderOpenForDraft(tender) {
+  if (!tender || tender.isDeleted) {
+    return 'Tender not found.'
+  }
+  if (tender.isCancelled) {
+    return 'This tender has been cancelled.'
+  }
+  if (tender.status && String(tender.status).toLowerCase() === 'closed') {
+    return 'This tender is closed.'
+  }
+  const now = new Date()
+  if (tender.applicationDeadline && new Date(tender.applicationDeadline) < now) {
+    return 'The application deadline for this tender has passed.'
+  }
+  if (tender.applicationEndDate && new Date(tender.applicationEndDate) < now) {
+    return 'The application window for this tender has closed.'
+  }
+  return null
+}
+
+// ── Save (create-or-update) the current user's in-progress/pending application
 exports.saveApplication = async (req, res) => {
   try {
     const { tenderId } = req.params
     const userId = req.user._id
 
-    const tender = await Tender.findById(tenderId).select('_id departmentId')
-    if (!tender) {
-      return res.status(404).json({ success: false, message: 'Tender not found.' })
+    if (!mongoose.Types.ObjectId.isValid(tenderId)) {
+      return res.status(400).json({ success: false, message: 'Invalid tender identifier.' })
+    }
+
+    const tender = await Tender.findById(tenderId)
+      .select('_id departmentId isDeleted isCancelled status applicationDeadline applicationEndDate')
+    const closedReason = checkTenderOpenForDraft(tender)
+    if (closedReason) {
+      return res.status(tender ? 409 : 404).json({ success: false, message: closedReason })
+    }
+
+    const alreadyPaid = await BiddersList.exists({
+      tenderId,
+      applications: { $elemMatch: { userId, isPaid: true } },
+    })
+    if (alreadyPaid) {
+      return res.status(409).json({ success: false, message: 'You have already paid and applied for this tender.' })
     }
 
     let formData = {}
@@ -34,6 +60,16 @@ exports.saveApplication = async (req, res) => {
     } catch {
       return res.status(400).json({ success: false, message: 'Invalid formData JSON.' })
     }
+
+    let removedDocLabels = []
+    try {
+      removedDocLabels = req.body.removedDocLabels ? JSON.parse(req.body.removedDocLabels) : []
+      if (!Array.isArray(removedDocLabels)) removedDocLabels = []
+    } catch {
+      removedDocLabels = []
+    }
+    const signatureRemoved = String(req.body.signatureRemoved || '') === 'true'
+    const requestedStatus = req.body.applicationStatus === 'Saved' ? 'Saved' : 'Pending'
 
     let tempDoc = await TempBidderApplication.findOne({ tenderId })
     if (!tempDoc) {
@@ -48,14 +84,23 @@ exports.saveApplication = async (req, res) => {
       (a) => String(a.userId) === String(userId)
     )
 
-    // The id that maps this bidder's documents/signature to this exact
-    // tender application — generated once and then reused for every
-    // subsequent Save/Next, and later carried over unchanged into the
-    // bidderlists collection when the application is submitted.
-    const applicationId = existingEntry ? existingEntry.applicationId : new mongoose.Types.ObjectId()
+    // Migrate fields/files from any legacy unpaid BiddersList entry if user had one
+    // from an earlier run so editing/resuming works cleanly in TempBidderApplication.
+    let legacyEntry = null
+    if (!existingEntry) {
+      const legacyDoc = await BiddersList.findOne({
+        tenderId,
+        applications: { $elemMatch: { userId, isPaid: { $ne: true } } },
+      })
+      if (legacyDoc) {
+        legacyEntry = legacyDoc.applications.find((a) => String(a.userId) === String(userId) && !a.isPaid) || null
+      }
+    }
 
-    // req.files is an object keyed by fieldname when using multer.fields()
-    // with memoryStorage — each entry has a .buffer, nothing touches disk.
+    const applicationId = existingEntry
+      ? existingEntry.applicationId
+      : (legacyEntry ? legacyEntry.applicationId : new mongoose.Types.ObjectId())
+
     const files = req.files || {}
     const newDocuments = []
     let newSignature = null
@@ -76,10 +121,6 @@ exports.saveApplication = async (req, res) => {
         `${fieldName}-${userId}-${Date.now()}`,
         uploaded.mimetype,
         {
-          // Full mapping stored directly on the GridFS file document
-          // (bidderDocuments.files.metadata) — traceable to the bidder,
-          // the tender, AND the specific application it was uploaded for,
-          // without a second lookup. Visible directly in Compass/Atlas.
           userId: String(userId),
           tenderId: String(tenderId),
           applicationId: String(applicationId),
@@ -109,11 +150,18 @@ exports.saveApplication = async (req, res) => {
     const applicationDate = now.toISOString().slice(0, 10)
 
     if (existingEntry) {
-      // Merge form data (keep previously saved fields not present this time)
       existingEntry.formData = { ...existingEntry.formData, ...formData }
 
-      // Replace any document whose label was re-uploaded this time, deleting
-      // the OLD GridFS file first; keep the rest untouched.
+      if (removedDocLabels.length) {
+        existingEntry.documents = existingEntry.documents.filter((doc) => {
+          if (removedDocLabels.includes(doc.label)) {
+            deleteGridFSFileSafe(doc.fileId)
+            return false
+          }
+          return true
+        })
+      }
+
       newDocuments.forEach((doc) => {
         const idx = existingEntry.documents.findIndex((d) => d.label === doc.label)
         if (idx >= 0) {
@@ -124,6 +172,13 @@ exports.saveApplication = async (req, res) => {
         }
       })
 
+      if (signatureRemoved && !newSignature && existingEntry.signatureFileId) {
+        deleteGridFSFileSafe(existingEntry.signatureFileId)
+        existingEntry.signatureFileId = null
+        existingEntry.signatureContentType = null
+        existingEntry.signatureOriginalName = null
+      }
+
       if (newSignature) {
         deleteGridFSFileSafe(existingEntry.signatureFileId)
         existingEntry.signatureFileId = newSignature.fileId
@@ -131,58 +186,88 @@ exports.saveApplication = async (req, res) => {
         existingEntry.signatureOriginalName = newSignature.originalName
       }
 
+      existingEntry.applicationStatus = requestedStatus
       existingEntry.applicationTime = now
       existingEntry.applicationDate = applicationDate
     } else {
+      let mergedDocs = legacyEntry?.documents ? [...legacyEntry.documents] : []
+      if (removedDocLabels.length) {
+        mergedDocs = mergedDocs.filter((doc) => !removedDocLabels.includes(doc.label))
+      }
+      newDocuments.forEach((doc) => {
+        const idx = mergedDocs.findIndex((d) => d.label === doc.label)
+        if (idx >= 0) mergedDocs[idx] = doc
+        else mergedDocs.push(doc)
+      })
+
       tempDoc.applications.push({
         applicationId,
         userId,
-        formData,
-        documents: newDocuments,
-        signatureFileId: newSignature?.fileId || null,
-        signatureContentType: newSignature?.contentType || null,
-        signatureOriginalName: newSignature?.originalName || null,
+        formData: legacyEntry ? { ...legacyEntry.formData, ...formData } : formData,
+        documents: mergedDocs,
+        signatureFileId: newSignature?.fileId || (signatureRemoved ? null : legacyEntry?.signatureFileId || null),
+        signatureContentType: newSignature?.contentType || (signatureRemoved ? null : legacyEntry?.signatureContentType || null),
+        signatureOriginalName: newSignature?.originalName || (signatureRemoved ? null : legacyEntry?.signatureOriginalName || null),
         isPaid: false,
         paymentId: null,
+        applicationStatus: requestedStatus,
         applicationDate,
         applicationTime: now,
       })
+
+      if (legacyEntry) {
+        const updatedLegacy = await BiddersList.findOneAndUpdate(
+          { tenderId },
+          { $pull: { applications: { userId, isPaid: { $ne: true } } } },
+          { new: true }
+        )
+        if (updatedLegacy && (!updatedLegacy.applications || updatedLegacy.applications.length === 0)) {
+          await BiddersList.deleteOne({ _id: updatedLegacy._id })
+        }
+      }
     }
 
     await tempDoc.save()
 
-    return res.status(200).json({ success: true, message: 'Application progress saved.' })
+    return res.status(200).json({
+      success: true,
+      message: 'Application saved as Pending.',
+      data: { applicationId, applicationStatus: requestedStatus },
+    })
   } catch (err) {
     return res.status(500).json({ success: false, message: 'Failed to save application', error: err.message })
   }
 }
 
-// ── Load the current user's saved (unpaid) application for this tender ────
-// Called when the user enters/reopens the page — READ ONLY, never writes.
-// Documents are returned as streaming URLs (/temp-applications/file/:fileId)
-// that the frontend can drop straight into <img src> or an <a href> — the
-// actual bytes are fetched on demand from GridFS by getFile below, not
-// embedded here, so this response stays small even with several PDFs.
+// ── Load the current user's saved/pending (unpaid) application for this tender
 exports.getApplication = async (req, res) => {
   try {
     const { tenderId } = req.params
     const userId = req.user._id
 
+    let entry = null
     const tempDoc = await TempBidderApplication.findOne(
       { tenderId, 'applications.userId': userId },
       { 'applications.$': 1 }
     ).lean()
 
-    if (!tempDoc || !tempDoc.applications?.length) {
+    if (tempDoc?.applications?.length) {
+      entry = tempDoc.applications[0]
+    } else {
+      // Fallback for legacy unpaid entries still sitting in bidderlists
+      const unpaidBidderDoc = await BiddersList.findOne(
+        { tenderId, applications: { $elemMatch: { userId, isPaid: { $ne: true } } } },
+        { 'applications.$': 1 }
+      ).lean()
+      if (unpaidBidderDoc?.applications?.length && !unpaidBidderDoc.applications[0].isPaid) {
+        entry = unpaidBidderDoc.applications[0]
+      }
+    }
+
+    if (!entry) {
       return res.status(200).json({ success: true, data: null })
     }
 
-    const entry = tempDoc.applications[0]
-
-    // NOTE: no leading "/api" here — the frontend's apiFetch/API_BASE
-    // already includes that prefix (same pattern as
-    // apiFetch('/temp-applications/...') elsewhere). Returning "/api/..."
-    // here doubled the prefix and 404'd once auth was fixed.
     const toFileMeta = (d) => ({
       label: d.label,
       originalName: d.originalName,
@@ -201,8 +286,10 @@ exports.getApplication = async (req, res) => {
           ? `/temp-applications/file/${entry.signatureFileId}`
           : null,
         signatureContentType: entry.signatureContentType || null,
-        isPaid: entry.isPaid,
-        paymentId: entry.paymentId,
+        signatureOriginalName: entry.signatureOriginalName || null,
+        isPaid: Boolean(entry.isPaid),
+        paymentId: entry.paymentId || null,
+        applicationStatus: entry.applicationStatus || 'Pending',
         applicationDate: entry.applicationDate,
         applicationSubmissionDateTime: entry.applicationSubmissionDateTime,
       },
@@ -283,35 +370,33 @@ exports.getFile = async (req, res) => {
   }
 }
 
-// ── Finalize the application into `bidderlists` and remove it from the
-// temp collection — called the moment the bidder clicks "Next" on
-// ApplyTenderForm.jsx. Unlike markPaid, this does NOT require a paymentId;
-// it exists so a submitted application immediately disappears from that
-// user's Apply Tenders list, independent of any payment step. Reuses the
-// exact same fileId references (and the same applicationId) already
-// sitting in bidderDocuments.files/.chunks — nothing is re-uploaded.
-//
-// isDocumentApproved / isBidderApproved: reviewer-facing flags. A brand
-// new bidderlists entry always starts both as false (set explicitly below
-// so this payload stays self-documenting, even though the schema default
-// would do the same thing). On a RE-submission of an entry that already
-// exists (existingIndex >= 0 below), these flags are deliberately left
-// alone — a bidder editing/resaving and clicking "Next" again must never
-// silently wipe out an approval a reviewer already granted.
-//
-// NOTE: bidderDoc.applications is the ONLY place per-bidder data lives on
-// this model (see models/BiddersList.js) — there used to be an older,
-// pre-array schema version with applicationId/userId etc. stored directly
-// on the top-level document, which is why you may see references to that
-// shape in old migration notes. That version is gone; don't reintroduce
-// top-level applicationId/userId fields or indexes on this collection —
-// doing so previously caused duplicate-key errors (E11000) once more than
-// one bidder/tender combination existed, because every document has those
-// fields as undefined/null at the top level under the current schema.
+// ── Validate & prepare the pending application for ₹500 checkout ─────────
+// NOTE: Does NOT move into `bidderlists` or mark Applied!
+// Only successful ₹500 payment (via Razorpay verify / QR / webhook) moves
+// the application into `bidderlists` and sends the confirmation email.
 exports.submitApplication = async (req, res) => {
   try {
     const { tenderId } = req.params
     const userId = req.user._id
+
+    if (!mongoose.Types.ObjectId.isValid(tenderId)) {
+      return res.status(400).json({ success: false, message: 'Invalid tender identifier.' })
+    }
+
+    const tender = await Tender.findById(tenderId)
+      .select('_id isDeleted isCancelled status applicationDeadline applicationEndDate')
+    const closedReason = checkTenderOpenForDraft(tender)
+    if (closedReason) {
+      return res.status(tender ? 409 : 404).json({ success: false, message: closedReason })
+    }
+
+    const alreadyPaid = await BiddersList.exists({
+      tenderId,
+      applications: { $elemMatch: { userId, isPaid: true } },
+    })
+    if (alreadyPaid) {
+      return res.status(409).json({ success: false, message: 'You have already paid and applied for this tender.' })
+    }
 
     const tempDoc = await TempBidderApplication.findOne({ tenderId, 'applications.userId': userId })
     if (!tempDoc) {
@@ -322,105 +407,146 @@ exports.submitApplication = async (req, res) => {
       return res.status(404).json({ success: false, message: 'Application not found. Please save your application first.' })
     }
 
-    const now = new Date()
-    const bidderEntryPayload = {
-      applicationId: entry.applicationId,
-      userId,
+    const validation = validateApplicationEntry({
       formData: entry.formData || {},
       documents: entry.documents || [],
-      signatureFileId: entry.signatureFileId || null,
-      signatureContentType: entry.signatureContentType || null,
-      signatureOriginalName: entry.signatureOriginalName || null,
-      isPaid: false,
-      paymentId: null,
-      applicationDate: entry.applicationDate,
-      applicationTime: entry.applicationTime,
-      applicationSubmissionDateTime: now,
-    }
+      hasSignature: Boolean(entry.signatureFileId),
+      isEditMode: false,
+    })
 
-    let bidderDoc = await BiddersList.findOne({ tenderId })
-    if (!bidderDoc) {
-      bidderDoc = new BiddersList({
-        tenderId,
-        departmentId: tempDoc.departmentId,
-        applications: [],
-        status: 'Submitted',
-        applicationDate: entry.applicationDate,
-        applicationSubmissionDateTime: now,
+    if (!validation.valid) {
+      return res.status(400).json({
+        success: false,
+        message: validation.message,
+        errors: validation.errors,
       })
     }
 
-    const existingIndex = bidderDoc.applications.findIndex(
-      (item) => String(item.userId) === String(userId)
-    )
+    entry.applicationStatus = 'Pending'
+    entry.applicationTime = new Date()
+    await tempDoc.save()
 
-    if (existingIndex >= 0) {
-      // Re-submission of an already-existing entry — merge in the fresh
-      // form/document data but deliberately leave isDocumentApproved /
-      // isBidderApproved untouched (they're not part of bidderEntryPayload,
-      // so the spread below preserves whatever was already there).
-      bidderDoc.applications[existingIndex] = {
-        ...bidderDoc.applications[existingIndex].toObject?.(),
-        ...bidderEntryPayload,
-      }
-    } else {
-      // Brand-new submission — explicitly start both reviewer flags false.
-      bidderDoc.applications.push({
-        ...bidderEntryPayload,
-        isDocumentApproved: false,
-        isBidderApproved: false,
-      })
+    return res.status(200).json({
+      success: true,
+      message: 'Application validated and ready for ₹500 payment.',
+      data: {
+        applicationId: entry.applicationId,
+        applicationStatus: 'Pending',
+      },
+    })
+  } catch (err) {
+    return res.status(500).json({ success: false, message: 'Failed to prepare application', error: err.message })
+  }
+}
+
+// ── Mark a saved draft explicitly as Pending when user clicks "Pay Later" ─
+exports.markPayLater = async (req, res) => {
+  try {
+    const { tenderId } = req.params
+    const userId = req.user._id
+
+    if (!mongoose.Types.ObjectId.isValid(tenderId)) {
+      return res.status(400).json({ success: false, message: 'Invalid tender identifier.' })
     }
 
-    bidderDoc.status = 'Submitted'
-    bidderDoc.applicationDate = entry.applicationDate || bidderDoc.applicationDate
-    bidderDoc.applicationSubmissionDateTime = now
-    await bidderDoc.save()
-
-    // Remove this bidder's entry from the temp collection now that it's
-    // permanently recorded in bidderlists — the GridFS files are untouched
-    // (bidderlists now references the exact same fileIds).
-    tempDoc.applications = tempDoc.applications.filter(
-      (a) => String(a.userId) !== String(userId)
-    )
-    if (tempDoc.applications.length === 0) {
-      await TempBidderApplication.deleteOne({ _id: tempDoc._id })
-    } else {
-      await tempDoc.save()
-    }
-
-    // ── Send "application received" email ────────────────────────────
-    // Best-effort, non-blocking of the response — matches how every other
-    // notification in this codebase is fired (see tenderNotificationService
-    // calls elsewhere: they're awaited but internally swallow their own
-    // errors so a mail failure never turns a successful submission into a
-    // 500). Load the parent Tender doc just for title/tenderCode.
-    try {
-      const tenderDoc = await Tender.findById(tenderId).select('title tenderCode').lean()
-      if (tenderDoc) {
-        await notifyApplicationSubmitted(tenderDoc, bidderEntryPayload, req.user)
+    const tempDoc = await TempBidderApplication.findOne({ tenderId, 'applications.userId': userId })
+    if (tempDoc) {
+      const entry = tempDoc.applications.find((a) => String(a.userId) === String(userId))
+      if (entry) {
+        entry.applicationStatus = 'Pending'
+        entry.applicationTime = new Date()
+        await tempDoc.save()
       }
-    } catch (mailErr) {
-      console.error('submitApplication: notifyApplicationSubmitted failed:', mailErr)
     }
 
     return res.status(200).json({
       success: true,
-      message: 'Application submitted successfully.',
-      data: { applicationId: bidderEntryPayload.applicationId },
+      message: 'Application stored as Pending in your Open tenders list.',
     })
   } catch (err) {
-    return res.status(500).json({ success: false, message: 'Failed to submit application', error: err.message })
+    return res.status(500).json({ success: false, message: 'Failed to mark Pay Later', error: err.message })
   }
 }
 
-// ── Mark an application as paid (optional follow-up step) ─────────────────
-// Call this from a payment-success flow (QR paid / mobile-app payment) if
-// you wire one up later. Updates the existing bidderlists row created by
-// submitApplication() in place — same applicationId, same files, just adds
-// payment fields and flips status to 'Paid'. Safe to call any time after
-// submission; does NOT touch tempbidderapplications (that entry is already
-// gone by the time this runs).
+// ── Discard an unpaid pending draft + its temporary GridFS files ──────────
+// Triggered when the user clicks Cancel / "Cancel & Go Back" -> "Don't Save".
+// Never removes paid/applied records.
+exports.discardApplication = async (req, res) => {
+  try {
+    const { tenderId } = req.params
+    const userId = req.user._id
+
+    if (!mongoose.Types.ObjectId.isValid(tenderId)) {
+      return res.status(400).json({ success: false, message: 'Invalid tender identifier.' })
+    }
+
+    const paidExists = await BiddersList.exists({
+      tenderId,
+      applications: { $elemMatch: { userId, isPaid: true } },
+    })
+    if (paidExists) {
+      return res.status(409).json({
+        success: false,
+        message: 'Paid applications cannot be discarded.',
+      })
+    }
+
+    const tempDoc = await TempBidderApplication.findOne({ tenderId, 'applications.userId': userId })
+    if (tempDoc) {
+      const entry = tempDoc.applications.find((a) => String(a.userId) === String(userId))
+      if (entry) {
+        ;(entry.documents || []).forEach((doc) => {
+          if (doc?.fileId) deleteGridFSFileSafe(doc.fileId)
+        })
+        if (entry.signatureFileId) {
+          deleteGridFSFileSafe(entry.signatureFileId)
+        }
+      }
+      tempDoc.applications = tempDoc.applications.filter(
+        (a) => String(a.userId) !== String(userId)
+      )
+      if (tempDoc.applications.length === 0) {
+        await TempBidderApplication.deleteOne({ _id: tempDoc._id })
+      } else {
+        await tempDoc.save()
+      }
+    }
+
+    // Also clean up any legacy unpaid row if one existed for this user+tender
+    const legacyDoc = await BiddersList.findOne({
+      tenderId,
+      applications: { $elemMatch: { userId, isPaid: { $ne: true } } },
+    })
+    if (legacyDoc) {
+      const entry = legacyDoc.applications.find((a) => String(a.userId) === String(userId) && !a.isPaid)
+      if (entry) {
+        ;(entry.documents || []).forEach((doc) => {
+          if (doc?.fileId) deleteGridFSFileSafe(doc.fileId)
+        })
+        if (entry.signatureFileId) {
+          deleteGridFSFileSafe(entry.signatureFileId)
+        }
+        legacyDoc.applications = legacyDoc.applications.filter(
+          (a) => !(String(a.userId) === String(userId) && !a.isPaid)
+        )
+        if (legacyDoc.applications.length === 0) {
+          await BiddersList.deleteOne({ _id: legacyDoc._id })
+        } else {
+          await legacyDoc.save()
+        }
+      }
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: 'Entered application details discarded.',
+    })
+  } catch (err) {
+    return res.status(500).json({ success: false, message: 'Failed to discard application', error: err.message })
+  }
+}
+
+// ── Mark an application as paid (legacy endpoint, kept compatible) ────────
 exports.markPaid = async (req, res) => {
   try {
     const { tenderId } = req.params
@@ -432,13 +558,33 @@ exports.markPaid = async (req, res) => {
     }
 
     const updated = await BiddersList.findOneAndUpdate(
-      { tenderId, userId },
-      { status: 'Paid', paymentId, paidAt: new Date() },
+      { tenderId, 'applications.userId': userId },
+      {
+        $set: {
+          'applications.$.isPaid': true,
+          'applications.$.paymentId': paymentId,
+          'applications.$.razorpayPaymentId': paymentId,
+          'applications.$.paymentStatus': 'Paid',
+          'applications.$.paidAt': new Date(),
+        },
+      },
       { new: true }
     )
 
     if (!updated) {
       return res.status(404).json({ success: false, message: 'Submitted application not found for this tender.' })
+    }
+
+    try {
+      const [tenderDoc, paidEntry] = [
+        await Tender.findById(tenderId).select('title tenderCode').lean(),
+        updated.applications.find((a) => String(a.userId) === String(userId)),
+      ]
+      if (tenderDoc && paidEntry) {
+        await notifyPaymentConfirmed(tenderDoc, paidEntry, req.user)
+      }
+    } catch (mailErr) {
+      console.error('markPaid notifyPaymentConfirmed error:', mailErr)
     }
 
     return res.status(200).json({ success: true, message: 'Application marked as paid.' })

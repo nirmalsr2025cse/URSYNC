@@ -2,7 +2,7 @@
 import React, { useState, useMemo } from 'react'
 import TenderCard, { TenderCardSkeleton } from '../components/TenderCard'
 import { tenders } from '../data/tenders'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useLocation } from 'react-router-dom'
 
 // ── Flatten all tenders ───────────────────────────────────────────────────────
 const ALL_TENDERS = [
@@ -24,6 +24,8 @@ export default function TenderByDepartment() {
   const [results,      setResults]      = useState([])
   const [activeTab, setActiveTab] = useState('all')
   const navigate = useNavigate()
+  const location = useLocation()
+  const rootPath = location.state?.fromPath || location.pathname
   const [activeMarker, setActiveMarker] = useState(null)
 
   async function handleSearch() {
@@ -218,7 +220,7 @@ export default function TenderByDepartment() {
                   highlighted={activeMarker === idx}
                   onClick={() => {
                     setActiveMarker(idx)
-                    navigate('/tender-details-view/' + encodeURIComponent(tender.id), { state: { tender } })
+                    navigate('/tender-details-view/' + encodeURIComponent(tender.id), { state: { tender, fromPath: rootPath } })
                   }}
                 />
               </div>

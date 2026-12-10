@@ -321,36 +321,63 @@ export default function AppliedTenders() {
                     className="flex-1"
                     onClick={() => handleView(tender)}
                     footer={
-                      <div className="flex gap-2 mt-2 pt-2 border-t border-[#FFE5BF]">
-                        {/* View Button — present on BOTH tabs */}
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            handleView(tender)
-                          }}
-                          className="flex-1 min-w-0 flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold text-[#0A2240] bg-[#FFFAF3] border border-[#FFE5BF] hover:bg-[#FFE5BF]/40 transition-all duration-200"
-                        >
-                          <Eye className="w-4 h-4 text-[#1A4A8C]" />
-                          View Details
-                        </button>
+                      <div className="space-y-2 mt-2 pt-2 border-t border-[#FFE5BF]">
+                        <div className="flex items-center justify-between text-[11px]">
+                          <span className="text-[#6B7A8D] font-medium">Registration Fee:</span>
+                          {tender.isPaid || tender.applicationStatus === 'Paid' ? (
+                            <span className="inline-flex items-center gap-1 font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
+                              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                              Paid (₹500)
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 font-bold text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full">
+                              <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+                              Fee Pending (₹500)
+                            </span>
+                          )}
+                        </div>
 
-                        {/* Edit Button — ONLY on the Applied tab. Once a
-                            tender's application window closes, the backend
-                            moves its card to the Completed tab, so this
-                            button simply stops rendering for it — no extra
-                            per-card date check needed here. */}
-                        {activeTab === 'applied' && (
+                        <div className="flex gap-2">
+                          {/* View Button — present on BOTH tabs */}
                           <button
                             onClick={(e) => {
                               e.stopPropagation()
-                              handleEdit(tender)
+                              handleView(tender)
                             }}
-                            className="flex-1 min-w-0 flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold text-white bg-[#1A4A8C] hover:bg-[#0A2240] shadow-sm hover:shadow-md transition-all duration-200"
+                            className="flex-1 min-w-0 flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold text-[#0A2240] bg-[#FFFAF3] border border-[#FFE5BF] hover:bg-[#FFE5BF]/40 transition-all duration-200"
                           >
-                            <Edit className="w-4 h-4" />
-                            Edit Tender
+                            <Eye className="w-4 h-4 text-[#1A4A8C]" />
+                            View Details
                           </button>
-                        )}
+
+                          {activeTab === 'applied' && !(tender.isPaid || tender.applicationStatus === 'Paid') && (
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                navigate('/apply-tenders/payment/' + encodeURIComponent(tender._id), {
+                                  state: { fromPath: rootPath, tenderCode: tender.id },
+                                })
+                              }}
+                              className="flex-1 min-w-0 flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 shadow-sm transition-all duration-200"
+                            >
+                              Pay ₹500
+                            </button>
+                          )}
+
+                          {/* Edit Button — ONLY on the Applied tab. */}
+                          {activeTab === 'applied' && (
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                handleEdit(tender)
+                              }}
+                              className="flex-1 min-w-0 flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold text-white bg-[#1A4A8C] hover:bg-[#0A2240] shadow-sm hover:shadow-md transition-all duration-200"
+                            >
+                              <Edit className="w-4 h-4" />
+                              Edit Tender
+                            </button>
+                          )}
+                        </div>
                       </div>
                     }
                   />

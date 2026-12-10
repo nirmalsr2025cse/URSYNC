@@ -1293,7 +1293,7 @@ export default function ConflictDetails() {
                 <button
                   onClick={handleApplyEdit}
                   disabled={editSubmitting}
-                  className="btn-primary text-xs px-5 py-2 flex items-center gap-1.5 focus:outline-none focus:ring-0"
+                  className="btn-primary text-xs px-5 py-2 flex items-center gap-1.5"
                 >
                   {editSubmitting ? (
                     <>
@@ -1412,7 +1412,7 @@ export default function ConflictDetails() {
                   handleAdminAction(adminActionModal.action, adminActionModal.plan || activePlan, adminActionModal.reason)
                 }}
                 disabled={statusSubmitting}
-                className={`text-xs px-5 py-2 rounded-lg font-semibold text-white shadow-sm transition-colors flex items-center gap-1.5 focus:outline-none focus:ring-0 ${
+                className={`text-xs px-5 py-2 rounded-lg font-semibold text-white shadow-sm transition-colors flex items-center gap-1.5 ${
                   adminActionModal.action === 'approve'
                     ? 'bg-emerald-600 hover:bg-emerald-700'
                     : adminActionModal.action === 'reject'
@@ -1493,7 +1493,7 @@ export default function ConflictDetails() {
                   setPeerRejectModal({ open: false, reason: '' })
                 }}
                 disabled={statusSubmitting}
-                className="bg-red-600 hover:bg-red-700 text-white text-xs px-5 py-2 rounded-lg font-semibold shadow-sm transition-colors flex items-center gap-1.5 focus:outline-none focus:ring-0"
+                className="bg-red-600 hover:bg-red-700 text-white text-xs px-5 py-2 rounded-lg font-semibold shadow-sm transition-colors flex items-center gap-1.5"
               >
                 {statusSubmitting ? (
                   <>
@@ -2070,7 +2070,7 @@ export default function ConflictDetails() {
                       <button
                         onClick={() => openAdminActionModal('approve', conflict.appliedPlan)}
                         disabled={statusSubmitting}
-                        className="flex-1 py-2.5 px-4 rounded-xl text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 shadow-sm transition-colors flex items-center justify-center gap-2 focus:outline-none focus:ring-0"
+                        className="flex-1 py-2.5 px-4 rounded-xl text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 shadow-sm transition-colors flex items-center justify-center gap-2"
                       >
                         <svg className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.4} d="M5 13l4 4L19 7" />
@@ -2081,7 +2081,7 @@ export default function ConflictDetails() {
                       <button
                         onClick={() => openAdminActionModal('recheck', conflict.appliedPlan)}
                         disabled={statusSubmitting}
-                        className="flex-1 py-2.5 px-4 rounded-xl text-xs font-semibold text-amber-900 bg-amber-100 hover:bg-amber-200 border border-amber-300 shadow-sm transition-colors flex items-center justify-center gap-2 focus:outline-none focus:ring-0"
+                        className="flex-1 py-2.5 px-4 rounded-xl text-xs font-semibold text-amber-900 bg-amber-100 hover:bg-amber-200 border border-amber-300 shadow-sm transition-colors flex items-center justify-center gap-2"
                       >
                         <svg className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
@@ -2092,7 +2092,7 @@ export default function ConflictDetails() {
                       <button
                         onClick={() => openAdminActionModal('reject', conflict.appliedPlan)}
                         disabled={statusSubmitting}
-                        className="flex-1 py-2.5 px-4 rounded-xl text-xs font-semibold text-white bg-red-600 hover:bg-red-700 shadow-sm transition-colors flex items-center justify-center gap-2 focus:outline-none focus:ring-0"
+                        className="flex-1 py-2.5 px-4 rounded-xl text-xs font-semibold text-white bg-red-600 hover:bg-red-700 shadow-sm transition-colors flex items-center justify-center gap-2"
                       >
                         <svg className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
@@ -2123,7 +2123,7 @@ export default function ConflictDetails() {
                           <button
                             onClick={() => handlePeerAction('dept-approve', conflict.appliedPlan)}
                             disabled={statusSubmitting}
-                            className="flex-1 py-2.5 px-4 rounded-xl text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 shadow-sm transition-colors flex items-center justify-center gap-2 focus:outline-none focus:ring-0"
+                            className="flex-1 py-2.5 px-4 rounded-xl text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 shadow-sm transition-colors flex items-center justify-center gap-2"
                           >
                             <svg className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.4} d="M5 13l4 4L19 7" />
@@ -2133,7 +2133,7 @@ export default function ConflictDetails() {
                           <button
                             onClick={() => setPeerRejectModal({ open: true, reason: '' })}
                             disabled={statusSubmitting}
-                            className="flex-1 py-2.5 px-4 rounded-xl text-xs font-semibold text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 transition-colors flex items-center justify-center gap-2 focus:outline-none focus:ring-0"
+                            className="flex-1 py-2.5 px-4 rounded-xl text-xs font-semibold text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 transition-colors flex items-center justify-center gap-2"
                           >
                             <svg className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
@@ -2753,7 +2753,7 @@ export default function ConflictDetails() {
                 {allPlans.length > 5 ? (
                   <button
                     onClick={() => setAllRecommendationsOpen(true)}
-                    className="w-full btn-secondary text-xs flex items-center justify-center gap-1 focus:outline-none focus:ring-0"
+                    className="w-full btn-secondary text-xs flex items-center justify-center gap-1"
                   >
                     View Full Plans Catalog ({allPlans.length})
                     <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -3466,14 +3466,14 @@ export default function ConflictDetails() {
                           <button
                             onClick={() => openAdminActionModal('recheck')}
                             disabled={statusSubmitting}
-                            className="flex-1 py-1.5 px-3 rounded-lg text-xs font-semibold text-amber-800 bg-amber-100 hover:bg-amber-200 border border-amber-300 transition-colors flex items-center justify-center gap-1 focus:outline-none focus:ring-0"
+                            className="flex-1 py-1.5 px-3 rounded-lg text-xs font-semibold text-amber-800 bg-amber-100 hover:bg-amber-200 border border-amber-300 transition-colors flex items-center justify-center gap-1"
                           >
                             Recheck
                           </button>
                           <button
                             onClick={() => openAdminActionModal('reject')}
                             disabled={statusSubmitting}
-                            className="flex-1 py-1.5 px-3 rounded-lg text-xs font-semibold text-white bg-red-600 hover:bg-red-700 transition-colors flex items-center justify-center gap-1 focus:outline-none focus:ring-0"
+                            className="flex-1 py-1.5 px-3 rounded-lg text-xs font-semibold text-white bg-red-600 hover:bg-red-700 transition-colors flex items-center justify-center gap-1"
                           >
                             Reject
                           </button>
@@ -3529,7 +3529,7 @@ export default function ConflictDetails() {
                               }
                             }}
                             disabled={statusSubmitting}
-                            className="flex-1 py-2 px-2.5 rounded-lg text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 shadow-sm transition-colors flex items-center justify-center gap-1 focus:outline-none focus:ring-0"
+                            className="flex-1 py-2 px-2.5 rounded-lg text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 shadow-sm transition-colors flex items-center justify-center gap-1"
                             title={`Approve "${activePlan.title}"`}
                           >
                             <svg className="w-3.5 h-3.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -3540,7 +3540,7 @@ export default function ConflictDetails() {
                           <button
                             onClick={() => openAdminActionModal('recheck')}
                             disabled={statusSubmitting}
-                            className="flex-1 py-2 px-2.5 rounded-lg text-xs font-semibold text-amber-900 bg-amber-100 hover:bg-amber-200 border border-amber-300 shadow-sm transition-colors flex items-center justify-center gap-1 focus:outline-none focus:ring-0"
+                            className="flex-1 py-2 px-2.5 rounded-lg text-xs font-semibold text-amber-900 bg-amber-100 hover:bg-amber-200 border border-amber-300 shadow-sm transition-colors flex items-center justify-center gap-1"
                           >
                             <svg className="w-3.5 h-3.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
@@ -3550,7 +3550,7 @@ export default function ConflictDetails() {
                           <button
                             onClick={() => openAdminActionModal('reject')}
                             disabled={statusSubmitting}
-                            className="flex-1 py-2 px-2.5 rounded-lg text-xs font-semibold text-white bg-red-600 hover:bg-red-700 shadow-sm transition-colors flex items-center justify-center gap-1 focus:outline-none focus:ring-0"
+                            className="flex-1 py-2 px-2.5 rounded-lg text-xs font-semibold text-white bg-red-600 hover:bg-red-700 shadow-sm transition-colors flex items-center justify-center gap-1"
                           >
                             <svg className="w-3.5 h-3.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
@@ -3625,7 +3625,7 @@ export default function ConflictDetails() {
                         <button
                           onClick={() => handleApplyPlan(activePlan)}
                           disabled={statusSubmitting}
-                          className="w-full btn-primary text-xs focus:outline-none focus:ring-0 truncate flex items-center justify-center gap-2"
+                          className="w-full btn-primary text-xs truncate flex items-center justify-center gap-2"
                         >
                           {statusSubmitting ? (
                             <>
@@ -3657,7 +3657,7 @@ export default function ConflictDetails() {
                           <button
                             onClick={() => handlePeerAction('dept-approve', conflict.appliedPlan)}
                             disabled={statusSubmitting}
-                            className="flex-1 py-2 px-3 rounded-lg text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 shadow-sm transition-colors flex items-center justify-center gap-1 focus:outline-none focus:ring-0"
+                            className="flex-1 py-2 px-3 rounded-lg text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 shadow-sm transition-colors flex items-center justify-center gap-1"
                           >
                             <svg className="w-3.5 h-3.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.4} d="M5 13l4 4L19 7" />
@@ -3667,7 +3667,7 @@ export default function ConflictDetails() {
                           <button
                             onClick={() => setPeerRejectModal({ open: true, reason: '' })}
                             disabled={statusSubmitting}
-                            className="flex-1 py-2 px-3 rounded-lg text-xs font-semibold text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 transition-colors flex items-center justify-center gap-1 focus:outline-none focus:ring-0"
+                            className="flex-1 py-2 px-3 rounded-lg text-xs font-semibold text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 transition-colors flex items-center justify-center gap-1"
                           >
                             <svg className="w-3.5 h-3.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
@@ -3735,7 +3735,7 @@ export default function ConflictDetails() {
                           <button
                             onClick={() => handleApplyPlan(activePlan)}
                             disabled={statusSubmitting}
-                            className="w-full btn-primary text-xs focus:outline-none focus:ring-0 truncate flex items-center justify-center gap-2"
+                            className="w-full btn-primary text-xs truncate flex items-center justify-center gap-2"
                           >
                             {statusSubmitting ? (
                               <>
@@ -3945,7 +3945,7 @@ export default function ConflictDetails() {
             <div className="px-5 py-3 border-t border-tn-border flex-shrink-0">
               <button
                 onClick={() => setAllRecommendationsOpen(false)}
-                className="w-full btn-secondary text-xs focus:outline-none focus:ring-0"
+                className="w-full btn-secondary text-xs"
               >
                 Close
               </button>

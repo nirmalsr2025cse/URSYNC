@@ -608,7 +608,7 @@ export default function Conflicts() {
                         </p>
                         <button
                           onClick={() => handleViewDetails(conflict)}
-                          className="w-full btn-secondary text-xs !py-2 flex items-center justify-center gap-1 focus:outline-none focus:ring-0 shadow-2xs hover:bg-[#0A2240] hover:text-white transition-colors"
+                          className="w-full btn-secondary text-xs !py-2 flex items-center justify-center gap-1 shadow-2xs hover:bg-[#0A2240] hover:text-white transition-colors"
                         >
                           View Details
                           <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">

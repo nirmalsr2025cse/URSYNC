@@ -34,7 +34,10 @@ export function useApi() {
 
     if (!res.ok) {
       const err = await res.json().catch(() => ({}))
-      throw new Error(err.message || `Request failed: ${res.status}`)
+      const error = new Error(err.message || `Request failed: ${res.status}`)
+      error.status = res.status
+      error.data = err
+      throw error
     }
     return res.json()
   }, [])
@@ -66,7 +69,10 @@ export function useApi() {
 
     if (!res.ok) {
       const err = await res.json().catch(() => ({}))
-      throw new Error(err.message || `Request failed: ${res.status}`)
+      const error = new Error(err.message || `Request failed: ${res.status}`)
+      error.status = res.status
+      error.data = err
+      throw error
     }
 
     const blob = await res.blob()

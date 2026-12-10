@@ -96,7 +96,7 @@ export default function Navbar({ onToggleSidebar }) {
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
                     d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21L8.5 10.5a11.049 11.049 0 005 5l1.113-1.724a1 1 0 011.21-.502l4.493 1.498A1 1 0 0121 15.72V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z" />
             </svg>
-            1800-425-1234
+            9876543210
           </a>
 
           {/* Department Head / Admin Notification Bell */}

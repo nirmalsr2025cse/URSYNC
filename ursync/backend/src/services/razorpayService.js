@@ -50,6 +50,102 @@ const razorpay = MOCK_MODE
       key_secret: process.env.RAZORPAY_KEY_SECRET,
     })
 
+// ── Razorpay Standard Checkout Orders API ──────────────────────────────────
+// Used by the Checkout flow (createOrder -> client Checkout modal ->
+// verifyCheckoutSignature + fetchPayment server verification).
+const mockOrderStore = new Map()
+
+function timingSafeHexEqual(expectedHex, providedHex) {
+  if (!expectedHex || !providedHex) return false
+  const expectedBuf = Buffer.from(String(expectedHex), 'utf8')
+  const providedBuf = Buffer.from(String(providedHex), 'utf8')
+  if (expectedBuf.length !== providedBuf.length) return false
+  return crypto.timingSafeEqual(expectedBuf, providedBuf)
+}
+
+async function createOrder({ amountInPaise, currency = 'INR', receipt, notes }) {
+  if (MOCK_MODE) {
+    const id = 'order_mock_' + crypto.randomBytes(8).toString('hex')
+    const order = {
+      id,
+      entity: 'order',
+      amount: amountInPaise,
+      amount_paid: 0,
+      amount_due: amountInPaise,
+      currency,
+      receipt,
+      status: 'created',
+      notes: notes || {},
+      created_at: Math.floor(Date.now() / 1000),
+    }
+    mockOrderStore.set(id, order)
+    return order
+  }
+
+  if (!razorpay) {
+    throw new Error('Razorpay client is not initialized. Check RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET.')
+  }
+
+  return razorpay.orders.create({
+    amount: amountInPaise,
+    currency,
+    receipt: String(receipt).slice(0, 40),
+    notes: notes || {},
+    payment_capture: 1,
+  })
+}
+
+async function fetchOrder(orderId) {
+  if (MOCK_MODE) {
+    return mockOrderStore.get(orderId) || null
+  }
+  if (!razorpay) throw new Error('Razorpay client is not initialized.')
+  return razorpay.orders.fetch(orderId)
+}
+
+async function fetchOrderPayments(orderId) {
+  if (MOCK_MODE) {
+    return []
+  }
+  if (!razorpay) throw new Error('Razorpay client is not initialized.')
+  const res = await razorpay.orders.fetchPayments(orderId)
+  return res?.items || []
+}
+
+async function fetchPayment(paymentId) {
+  if (MOCK_MODE) {
+    return {
+      id: paymentId,
+      entity: 'payment',
+      status: 'captured',
+      amount: 50000,
+      currency: 'INR',
+      method: 'upi',
+    }
+  }
+  if (!razorpay) throw new Error('Razorpay client is not initialized.')
+  return razorpay.payments.fetch(paymentId)
+}
+
+async function capturePayment(paymentId, amountInPaise, currency = 'INR') {
+  if (MOCK_MODE) return { id: paymentId, status: 'captured', amount: amountInPaise, currency }
+  if (!razorpay) throw new Error('Razorpay client is not initialized.')
+  return razorpay.payments.capture(paymentId, amountInPaise, currency)
+}
+
+function verifyCheckoutSignature({ orderId, paymentId, signature }) {
+  if (MOCK_MODE) return true
+  if (!process.env.RAZORPAY_KEY_SECRET) return false
+  if (!orderId || !paymentId || !signature) return false
+
+  const expected = crypto
+    .createHmac('sha256', process.env.RAZORPAY_KEY_SECRET)
+    .update(`${orderId}|${paymentId}`)
+    .digest('hex')
+
+  return timingSafeHexEqual(expected, signature)
+}
+
 // ── UPI QR Code (single-use, fixed amount) ─────────────────────────────────
 // Docs: https://razorpay.com/docs/payments/qr-codes/
 //
@@ -175,15 +271,22 @@ async function closeQr(qrId) {
 function verifyWebhookSignature(rawBody, signatureHeader) {
   if (MOCK_MODE) return true
   if (!process.env.RAZORPAY_WEBHOOK_SECRET) return false
+  if (!rawBody || !signatureHeader) return false
   const expected = crypto
     .createHmac('sha256', process.env.RAZORPAY_WEBHOOK_SECRET)
     .update(rawBody)
     .digest('hex')
-  return expected === signatureHeader
+  return timingSafeHexEqual(expected, signatureHeader)
 }
 
 module.exports = {
   razorpay,
+  createOrder,
+  fetchOrder,
+  fetchOrderPayments,
+  fetchPayment,
+  capturePayment,
+  verifyCheckoutSignature,
   createFixedAmountQr,
   fetchQr,
   fetchQrPayments,
